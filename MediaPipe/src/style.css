@@ -1,0 +1,42 @@
+:root { font-family: Arial, "Noto Sans Hebrew", sans-serif; color: #eef3fb; background: #101827; font-synthesis: none; }
+* { box-sizing: border-box; }
+html, body, #app { width: 100%; min-width: 320px; min-height: 100%; margin: 0; }
+body { min-height: 100vh; overflow: hidden; }
+button { font: inherit; cursor: pointer; border: 0; border-radius: 12px; padding: 13px 20px; font-weight: 700; }
+button:disabled { opacity: .45; cursor: not-allowed; }
+.primary { background: #64e3c1; color: #0b2826; width: 100%; margin-top: 18px; }
+.secondary { background: #26364d; color: #edf4ff; border: 1px solid #41536e; padding: 10px 14px; }
+.view { min-height: 100vh; width: 100%; }
+.hidden { display: none !important; }
+.setup-view { display: grid; place-items: center; overflow-y: auto; padding: 24px; }
+.setup-card { width: min(620px, 100%); background: #182438; border: 1px solid #31435e; border-radius: 24px; padding: clamp(22px, 4vw, 40px); box-shadow: 0 24px 80px #0005; }
+.eyebrow { color: #75d9c1; font-size: 12px; font-weight: 800; letter-spacing: .08em; }
+h1 { margin: 12px 0; font-size: clamp(30px, 5vw, 44px); }
+.lead { color: #bac8da; line-height: 1.7; margin-bottom: 22px; }
+.camera-frame { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #080e18; border-radius: 16px; overflow: hidden; }
+.camera-frame video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+.camera-placeholder { position: absolute; inset: 0; display: grid; place-items: center; color: #8090a8; }
+.status { color: #c1cede; background: #111c2d; border: 1px solid #2e405b; border-radius: 12px; padding: 12px 14px; margin-top: 16px; line-height: 1.5; }
+.status.good { color: #8bf0cb; border-color: #28745f; }
+.status.bad { color: #ffb1a9; border-color: #87453f; }
+.small-note { font-size: 12px; color: #8fa0b7; text-align: center; margin-top: 12px; }
+details { color: #b7c4d5; margin-top: 22px; line-height: 1.65; }
+summary { cursor: pointer; color: #e1eaf5; }
+.experiment-view { position: fixed; inset: 0; width: 100vw; height: 100dvh; min-height: 100dvh; overflow: hidden; background: #f4f6fa; color: #172235; }
+.experiment-top { position: absolute; top: 22px; left: 28px; right: 28px; display: flex; justify-content: space-between; align-items: center; font-size: 18px; font-weight: 800; }
+.experiment-message { position: absolute; top: 68px; left: 20px; right: 20px; text-align: center; color: #526176; font-size: 16px; }
+.target-dot { position: absolute; width: 26px; height: 26px; border-radius: 50%; background: #f05b42; border: 5px solid white; box-shadow: 0 0 0 3px #f05b42, 0 4px 18px #17223555; transform: translate(-50%, -50%); z-index: 5; }
+.bottom-hint { position: absolute; bottom: 22px; left: 20px; right: 20px; text-align: center; color: #7b8798; font-size: 13px; }
+.tracking-view { background: #101827; color: #eef3fb; }
+#trackingView { background: #101827; }
+.tracking-top { position: absolute; z-index: 8; top: 0; left: 0; right: 0; padding: 18px 22px; display: flex; justify-content: space-between; align-items: center; gap: 16px; background: linear-gradient(#101827ee, #101827aa, transparent); }
+.tracking-status { color: #c2cfdf; margin-top: 5px; font-size: 14px; }
+.tracking-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.gaze-cursor { position: absolute; width: 30px; height: 30px; border: 4px solid #fff; border-radius: 50%; background: #21c9a0; box-shadow: 0 0 0 3px #21c9a0, 0 4px 20px #0008; transform: translate(-50%, -50%); left: 50%; top: 50%; display: none; z-index: 4; pointer-events: none; }
+.camera-mini { position: absolute; top: 100px; right: 22px; width: 170px; aspect-ratio: 16/9; border: 1px solid #52647d; border-radius: 12px; overflow: hidden; background: #050a11; opacity: .9; }
+.camera-mini video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+.tracking-bottom { position: absolute; bottom: 0; left: 0; right: 0; padding: 14px 22px; display: flex; gap: 24px; flex-wrap: wrap; color: #a9b8cb; font-size: 12px; background: linear-gradient(transparent, #101827ee); }
+.validation-overlay { position: absolute; inset: 0; background: #f4f6fa; color: #172235; z-index: 6; }
+#validationText { position: absolute; top: 24px; left: 20px; right: 20px; text-align: center; font-weight: 700; }
+.validation-target { background: #f05b42; }
+@media (max-width: 640px) { .tracking-top { align-items: flex-start; flex-direction: column; } .camera-mini { top: 150px; width: 120px; } .tracking-actions { width: 100%; } .secondary { padding: 8px 10px; font-size: 12px; } }

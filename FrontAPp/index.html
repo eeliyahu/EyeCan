@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width,initial-scale=1">
+        <title>קול משלי</title>
+        <link rel="stylesheet" href="style.css">
+    </head>
+    <body>
+        <button id="settingsButton" class="floating settings-button" aria-label="הגדרות"></button>
+        <button id="themeButton" class="floating theme-button" data-control="true" aria-label="מצב כהה"></button>
+        <main>
+            <section id="home">
+                <h2 id="homeTitle">מה אני צריך עכשיו?</h2>
+                <div class="tiles" id="tiles"></div>
+            </section>
+            <section id="keyboard" hidden>
+                <h2>מה אני רוצה לומר?</h2>
+                <div id="message" class="message" role="textbox" aria-label="הודעה" aria-readonly="true">
+                    <span id="messageText"></span><span class="caret" aria-hidden="true"></span>
+                </div>
+                <div id="keys" class="keys"></div>
+                <div class="actions" id="actions"></div>
+            </section>
+            <section id="help" hidden>
+                <h2>האם להזעיק עזרה?</h2>
+                <p class="notice">הדגמה בלבד — לא נשלחת קריאת חירום אמיתית.</p>
+                <div class="actions" id="helpActions"></div>
+            </section>
+            <section id="settings" hidden>
+                <h2>הגדרות</h2>
+                <div class="settings-grid">
+                    <div class="setting">
+                        <h3>השהיית מבט - מערכת</h3>
+                        <div class="stepper" id="stepper">
+                            <output id="delayValue"></output>
+                        </div>
+                    </div>
+                    <div class="setting">
+                        <h3>לשון פנייה</h3>
+                        <div class="actions" id="genderActions"></div>
+                    </div>
+                    <div class="setting">
+                        <h3>השהיית מבט - מקלדת</h3>
+                        <div class="stepper" id="keyboardStepper">
+                            <output id="keyboardDelayValue"></output>
+                        </div>
+                    </div>
+                    <div class="setting">
+                        <h3>איש קשר לחירום</h3>
+                        <p id="savedNumber" dir="ltr"></p>
+                        <div class="actions" id="contactActions"></div>
+                    </div>
+                </div>
+                <div class="actions" id="settingsBack"></div>
+            </section>
+            <section id="contact" hidden>
+                <h2>מספר טלפון לחירום</h2>
+                <div class="message number" id="numberDisplay" dir="ltr" role="status"></div>
+                <div id="numberKeys" class="number-keys"></div>
+                <div class="actions" id="contactBack"></div>
+                <p class="notice" id="numberError" role="status"></p>
+            </section>
+        </main>
+        <footer>
+            <button id="eye" class="floating" data-control="true" aria-label="השהיית בחירה"></button>
+            <div class="feedback">
+                <p id="status" role="status" aria-live="polite"></p>
+            </div>
+            <button id="sound" class="floating" data-control="true" aria-label="השתקת קול"></button>
+        </footer>
+        <script src="app.js"></script>
+    </body>
+</html>

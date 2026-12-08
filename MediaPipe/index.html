@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#101827" />
+    <title>MediaPipe Eye Tracking — Clean POC</title>
+  </head>
+  <body>
+    <main id="app">
+      <section id="setupView" class="view setup-view">
+        <div class="setup-card">
+          <div class="eyebrow">ניסוי טכני · MediaPipe Face Landmarker</div>
+          <h1>בדיקת מעקב עיניים</h1>
+          <p class="lead">ניסוי עצמאי: זיהוי פנים ועיניים, כיול אישי, ואז הצגת הערכת נקודת מבט על המסך.</p>
+          <div class="camera-frame">
+            <video id="cameraPreview" autoplay playsinline muted></video>
+            <div id="cameraPlaceholder" class="camera-placeholder">תצוגת המצלמה תופיע כאן</div>
+          </div>
+          <div id="setupStatus" class="status" role="status">לחצו על התחלה כדי להפעיל את המצלמה ולטעון את המודל.</div>
+          <button id="startButton" class="primary">התחל — הפעל מצלמה</button>
+          <div class="small-note">ההרצה דורשת Chrome או Edge, הרשאת מצלמה, ו־localhost או HTTPS.</div>
+          <details>
+            <summary>מה הניסוי עושה?</summary>
+            <p>MediaPipe מזהה 478 נקודות פנים. הקוד מפיק מהן מאפייני מיקום קשתית ביחס לעיניים, מתאים מיפוי אישי מ־16 נקודות כיול, ומציג סמן משוער. מיפוי המסך הוא אלגוריתם ניסויי שלנו — הוא אינו פלט מובנה של MediaPipe.</p>
+          </details>
+        </div>
+      </section>
+
+      <section id="calibrationView" class="view experiment-view hidden" aria-label="מסך כיול">
+        <div class="experiment-top">
+          <div id="calibrationTitle">כיול מבט</div>
+          <div id="calibrationProgress">0 / 16</div>
+        </div>
+        <div id="calibrationMessage" class="experiment-message">הביטו בנקודה והחזיקו את המבט עד שהיא תעבור למיקום הבא. בכל נקודה נאספות דגימות רבות.</div>
+        <div id="calibrationTarget" class="target-dot"></div>
+        <div class="bottom-hint">נסו לשמור על הראש יציב ובמרחק קבוע מהמסך</div>
+      </section>
+
+      <section id="trackingView" class="view experiment-view hidden" aria-label="מסך מעקב">
+        <div class="tracking-top">
+          <div>
+            <div class="eyebrow">MEDIAPIPE · LIVE GAZE ESTIMATE</div>
+            <div id="trackingStatus" class="tracking-status">ממתין לתוצאה…</div>
+          </div>
+          <div class="tracking-actions">
+            <button id="validateButton" class="secondary">בדיקת דיוק</button>
+            <button id="recalibrateButton" class="secondary">כיול מחדש</button>
+            <button id="exitButton" class="secondary">יציאה</button>
+          </div>
+        </div>
+        <div id="gazeCursor" class="gaze-cursor" aria-hidden="true"></div>
+        <div class="camera-mini"><video id="trackingPreview" autoplay playsinline muted></video></div>
+        <div class="tracking-bottom">
+          <span id="faceState">פנים: —</span>
+          <span id="sampleState">דגימות: —</span>
+          <span id="validationState">אימות: טרם בוצע</span>
+        </div>
+        <div id="validationOverlay" class="validation-overlay hidden">
+          <div id="validationText">בדיקת אימות</div>
+          <div id="validationTarget" class="target-dot validation-target"></div>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
