@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DwellEngine } from './dwellEngine.js';
 
-function createEngine({ duration = 1000 } = {}) {
+function createEngine({ duration = 1000, grace = 0 } = {}) {
   let time = 0;
   let candidate = null;
   let allowed = true;
@@ -25,6 +25,7 @@ function createEngine({ duration = 1000 } = {}) {
       return frames.length;
     },
     cancelFrame: () => {},
+    grace,
   });
 
   return {
@@ -91,4 +92,20 @@ test('a target that becomes disallowed is cancelled without activation', () => {
 
   assert.deepEqual(state.activations, []);
   assert.equal(state.progress.at(-1), null);
+});
+
+test('a short glance away pauses the dwell instead of resetting it', () => {
+  const state = createEngine({ grace: 300 });
+  state.setCandidate(state.target);
+  state.engine.update(1, 1);
+  state.setTime(600);
+  state.setCandidate(null);
+  state.engine.update(null, null);
+  state.setTime(800);
+  state.setCandidate(state.target);
+  state.engine.update(1, 1);
+  state.setTime(1200);
+  state.frames.at(-1)(1200);
+
+  assert.deepEqual(state.activations, ['target']);
 });

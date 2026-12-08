@@ -2,43 +2,43 @@
 
 The new React + Python implementation lives beside the original `FrontApp/` and does not modify it.
 
-## Run locally on Windows
+## Run (Windows)
 
-Install the frontend dependencies once:
+Double-click `start-eyecan.bat`. It restarts the tracking server, starts the web app, and opens Edge full screen (Esc or Settings leaves full screen). The tracking server restarts by itself if a camera driver crashes it; its log is `backend\server.log`.
 
-```powershell
-Set-Location C:\Users\elade\Downloads\EyeCan\frontend
-npm install
-```
-
-Install the WebSocket server dependency into the existing EyeTrax environment once. This does not install or upgrade EyeTrax:
+First-time setup on a new computer (Python 3.12 is required by EyeTrax's `numpy<2`):
 
 ```powershell
-Set-Location C:\Users\elade\Downloads\EyeCan
-.\eyetrax\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
+git submodule update --init
+pip install uv
+python -m uv venv --python 3.12 eyetrax\.venv
+python -m uv pip install --python eyetrax\.venv\Scripts\python.exe -e .\eyetrax -r backend\requirements.txt
+npm --prefix frontend install
+Copy-Item backend\.env.example backend\.env   # then set NTFY_TOPIC (leave NTFY_TOKEN empty for public ntfy.sh)
 ```
 
-Start the backend in one PowerShell window:
+## How it works
 
-```powershell
-Set-Location C:\Users\elade\Downloads\EyeCan
-.\eyetrax\.venv\Scripts\python.exe backend\server.py
-```
-
-Start the frontend in a second PowerShell window:
-
-```powershell
-Set-Location C:\Users\elade\Downloads\EyeCan\frontend
-npm run dev
-```
-
-Open the local URL printed by Vite (normally `http://localhost:5173`). On a fresh browser profile, Settings opens automatically and asks for an initial gaze calibration; once EyeTrax reports a saved calibration model, the app remembers that setup and opens on the home screen next time. Calibration targets are shown in an in-app black overlay, not a separate EyeTrax window. The service listens only on `127.0.0.1:8765`.
-
-On first use, select a calibration workflow in Settings and follow the moving target inside the app; use **ביטול הכיול** to stop. After a successful or cancelled calibration, the app returns to the previous screen automatically. A successful model is saved locally to `backend\models\gaze-model.pkl` and reused on later starts. The supported workflows are 5-point, 9-point, dense-grid, and Lissajous. When gaze tracking is active, a green dot shows the smoothed EyeTrax gaze position; it disappears when tracking is lost. Mouse clicks activate buttons immediately, while dwell activation is reserved for gaze input.
-
-The app is constrained to one viewport with page scrolling disabled. Browsers block fullscreen until a user gesture, so the app requests fullscreen on the first pointer or keyboard interaction; the fullscreen control is available in Settings for manual entry/exit. The green gaze indicator is off by default and can be enabled in Settings. Default dwell times are 1 second for regular choices and 0.5 seconds for keyboard keys.
+- First visit: calibration starts by itself after 15 seconds (13 points). Later visits go straight to the home screen.
+- Each camera and resolution has its own calibration (`backend\models\gaze-model-<camera>-<width>x<height>.pkl`). Delete these files to simulate a first visit.
+- Settings: precise calibration (13 points), quick calibration (5), drift correction (1 point, for a dot that is consistently off to one side), and switch camera. The sharpest camera is picked automatically; a manual switch is remembered.
+- Look at a button for the dwell time to select it (default 1.5 s, keyboard 0.5 s, both adjustable). A blink or a short glance away pauses the timer instead of resetting it.
+- A gaze that lands just beside a button snaps to the nearest one. Reading areas never snap.
+- The eye button pauses selection: the buttons turn flat, and only the floating controls stay active.
+- A dimmed dot means the gaze is outside the screen or uncertain; nothing is selected then.
+- The confirmation "sent to the caregiver" appears only after ntfy accepted the message.
+- Mouse mode (Settings) has the same dwell behaviour, as a fallback and for head mice.
+- Accessibility target: Israeli standard IS 5568 and WCAG 2.2, aiming at AAA. Colour contrast is covered by a test; a full audit has not been done.
 
 Webcam frames are processed locally by EyeTrax and are never sent to a remote service. If EyeTrax's FaceLandmarker task is not already cached, EyeTrax may download that model file once; image frames and gaze data remain local.
+
+## Before a session
+
+Mount the camera centred on top of the screen, put the light in front of the face (not behind), sit about 50-70 cm away, and calibrate in the position you will use.
+
+## Voice
+
+Fixed phrases are pre-recorded Hebrew clips in `frontend\public\voice` (audition page: `http://localhost:5173/voice/listen.html`). To record them again, edit the phrases in `tools\make_voice.py`, set `GOOGLE_TTS_API_KEY` and run the script. Typed messages use the browser's speech voice.
 
 ## Caregiver notifications (ntfy)
 
@@ -47,7 +47,7 @@ When a user speaks an AAC phrase (including a completed keyboard message) or con
 The backend sends each spoken AAC phrase to `<NTFY_BASE_URL>/<NTFY_TOPIC>` using a standard HTTP POST (for example, `https://ntfy.sh/<topic>`). No ntfy account or API key is required for public `ntfy.sh`; the topic itself acts like a password, so choose a new hard-to-guess topic and have caregivers subscribe to it in the ntfy Android/iOS app. The backend reads these settings from `backend\.env` (or from process environment variables, which take precedence). Settings in `test_server.py` are test-only and never configure the running app.
 
 ```powershell
-Set-Location C:\Users\elade\Downloads\EyeCan
+# from the project folder
 if (-not (Test-Path backend\.env)) { Copy-Item backend\.env.example backend\.env }
 notepad backend\.env
 .\eyetrax\.venv\Scripts\python.exe backend\server.py
@@ -62,10 +62,7 @@ If ntfy is not configured or the server cannot be reached, the AAC phrase is sti
 ## Verify
 
 ```powershell
-Set-Location C:\Users\elade\Downloads\EyeCan\frontend
-npm test
-npm run build
-
-Set-Location C:\Users\elade\Downloads\EyeCan
-.\eyetrax\.venv\Scripts\python.exe -m unittest discover -s backend -p "test_*.py" -v
+npm --prefix frontend test
+npm --prefix frontend run build
+.\eyetrax\.venv\Scripts\python.exe -m unittest backend.test_server backend.test_vision
 ```

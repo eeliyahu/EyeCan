@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <title>EyeCan - האזנה להקלטות</title>
+  <style>
+    body { font-family: 'Segoe UI', sans-serif; font-size: 22px; margin: 32px; }
+    button { font: inherit; font-weight: 700; padding: 12px 22px; margin: 6px; min-width: 220px; }
+  </style>
+</head>
+<body>
+  <h1>בדיקת הגייה: לוחצים ומקשיבים</h1>
+  <div id="list"></div>
+  <script>
+    const phrases = {
+      food: ['אני רעב', 'אני רעבה'], water: ['אני צמא', 'אני צמאה'],
+      bed: ['אני צריך לנוח', 'אני צריכה לנוח'], bath: ['אני צריך לשירותים', 'אני צריכה לשירותים'],
+      help: ['אני צריך עזרה דחופה', 'אני צריכה עזרה דחופה'], sent: ['ההודעה נשלחה (גברי)', 'ההודעה נשלחה (נשי)'],
+      failed: ['ההודעה לא נשלחה (גברי)', 'ההודעה לא נשלחה (נשי)'], calibrated: ['הכיול הושלם (גברי)', 'הכיול הושלם (נשי)'],
+    };
+    const list = document.getElementById('list');
+    for (const [name, labels] of Object.entries(phrases)) {
+      const row = document.createElement('div');
+      ['m', 'f'].forEach((gender, index) => {
+        const button = document.createElement('button');
+        button.textContent = labels[index];
+        button.onclick = () => new Audio(`${name}-${gender}.mp3?${Date.now()}`).play();
+        row.append(button);
+      });
+      list.append(row);
+    }
+  </script>
+</body>
+</html>

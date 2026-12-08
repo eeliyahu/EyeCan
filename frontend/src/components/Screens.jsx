@@ -1,339 +1,250 @@
-const tiles = [
-  ['tile:food', 'אני רעב', 'אני רעבה', 'food', 'food'],
-  ['tile:water', 'אני צמא', 'אני צמאה', 'water', 'water'],
-  ['tile:bed', 'אני צריך לנוח', 'אני צריכה לנוח', 'bed', 'bed'],
-  ['tile:bath', 'אני צריך להתפנות', 'אני צריכה להתפנות', 'toilet', 'bath'],
-  ['tile:chat', 'אני רוצה לדבר', 'אני רוצה לדבר', 'chat', 'chat'],
-  ['tile:bell', 'אני צריך עזרה דחופה', 'אני צריכה עזרה דחופה', 'bell', 'bell'],
+import { Icon } from './Icon.jsx';
+
+export const tiles = [
+  { id: 'food', clip: 'food', m: 'אני רעב', f: 'אני רעבה', icon: 'food', tag: 'fork_and_knife' },
+  { id: 'water', clip: 'water', m: 'אני צמא', f: 'אני צמאה', icon: 'water', tag: 'droplet' },
+  { id: 'bed', clip: 'bed', m: 'אני צריך לנוח', f: 'אני צריכה לנוח', icon: 'bed', tag: 'bed' },
+  { id: 'bath', clip: 'bath', m: 'אני צריך לשירותים', f: 'אני צריכה לשירותים', icon: 'toilet', tag: 'toilet' },
+  { id: 'chat', m: 'אני רוצה לדבר', f: 'אני רוצה לדבר', icon: 'talk' },
+  { id: 'bell', m: 'אני צריך עזרה דחופה', f: 'אני צריכה עזרה דחופה', icon: 'siren' },
 ];
 
-export function HomeScreen({ hidden, gender, renderButton }) {
+export function HomeScreen({ gender, renderButton }) {
   return (
-    <section id="home" hidden={hidden}>
-      <h1 id="homeGreeting">
-        <span>{gender === 'f' ? 'ברוכה הבאה' : 'ברוך הבא'}</span>
-        <span id="homeTitle">
-          {gender === 'f' ? 'מה אני צריכה עכשיו?' : 'מה אני צריך עכשיו?'}
-        </span>
-      </h1>
-      <div className="tiles" id="tiles">
-        {tiles.map(([id, masculine, feminine, icon, className]) =>
-          renderButton({
-            id,
-            label: gender === 'f' ? feminine : masculine,
-            icon,
-            className: `tile ${className}`,
-          }),
-        )}
-      </div>
-    </section>
+    <div className="tiles" role="group" aria-label="מה לשלוח למטפל">
+      {tiles.map((tile) => renderButton({
+        id: `tile:${tile.id}`,
+        label: tile[gender],
+        icon: tile.icon,
+        className: `tile ${tile.id}`,
+      }))}
+    </div>
   );
 }
+
+const keyboardGroups = {
+  he: ['אבגדה', 'וזחטי', 'כלמנס', 'עפצקר', 'שת.?'],
+  en: ['ABCDE', 'FGHIJ', 'KLMNO', 'PQRST', 'UVWXYZ'],
+};
 
 export function KeyboardScreen({
-  hidden,
-  message,
-  language,
-  renderButton,
-  onEdit,
-  onLanguage,
-  onBack,
-  onSpeak,
+  message, language, group, renderButton, onGroup, onType, onDelete, onClear, onLanguage,
+  onBack, onSpeak,
 }) {
-  const rows =
-    language === 'he'
-      ? ['/׳קראטוןםפ', 'שדגכעיחלךף', 'זסבהנמצתץ']
-      : ['QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'];
-
+  const letters = group === null ? null : Array.from(keyboardGroups[language][group]);
   return (
-    <section id="keyboard" hidden={hidden}>
-      <h2>מה אני רוצה לומר?</h2>
-      <div id="message" className="message" role="textbox" aria-label="הודעה" aria-readonly="true" dir={language === 'he' ? 'rtl' : 'ltr'}>
-        <span id="messageText">{message}</span>
-        <span className="caret" aria-hidden="true" />
-      </div>
-      <div className="keys" id="keys">
-        {rows.map((letters, rowIndex) => (
-          <div className="key-row" dir="ltr" key={rowIndex}>
-            {Array.from(letters).map((letter, index) =>
-              renderButton({
-                id: `key:${rowIndex}:${index}`,
-                label: letter,
-                fast: true,
-                onActivate: () => onEdit((text) => text + letter),
-              }),
-            )}
-          </div>
-        ))}
-        <div className="key-row utility" key="utility">
-          {renderButton({
-            id: 'key:language',
-            label: language === 'he' ? 'English' : 'עברית',
-            fast: true,
-            onActivate: onLanguage,
-          })}
-          {renderButton({
-            id: 'key:delete',
-            label: 'מחיקה',
-            icon: 'backspace',
-            fast: true,
-            onActivate: () => onEdit((text) => Array.from(text).slice(0, -1).join('')),
-          })}
-          {renderButton({
-            id: 'key:space',
-            label: 'רווח',
-            className: 'space',
-            fast: true,
-            onActivate: () => onEdit((text) => text + ' '),
-          })}
-          {renderButton({
-            id: 'key:period',
-            label: '.',
-            fast: true,
-            onActivate: () => onEdit((text) => text + '.'),
-          })}
-          {renderButton({
-            id: 'key:question',
-            label: '?',
-            fast: true,
-            onActivate: () => onEdit((text) => text + '?'),
-          })}
+    <div className="screen keyboard">
+      <div className="topbar">
+        {renderButton({ id: 'keyboard:back', label: 'למסך הראשי', icon: 'back', onActivate: onBack })}
+        <div
+          className="message"
+          data-rest
+          role="textbox"
+          aria-label="ההודעה שנכתבה"
+          aria-readonly="true"
+          aria-live="polite"
+          dir={language === 'he' ? 'rtl' : 'ltr'}
+        >
+          {message}<span className="caret" aria-hidden="true" />
         </div>
-      </div>
-      <div className="actions" id="actions">
         {renderButton({
-          id: 'keyboard:back',
-          label: 'חזרה',
-          onActivate: onBack,
-        })}
-        {renderButton({
-          id: 'keyboard:clear',
-          label: 'ניקוי הכל',
-          onActivate: () => onEdit(() => ''),
-        })}
-        {renderButton({
-          id: 'keyboard:speak',
-          label: 'הקראה',
-          icon: 'sound',
-          className: 'primary',
-          onActivate: onSpeak,
+          id: 'keyboard:speak', label: 'שליחה', icon: 'send', className: 'primary', onActivate: onSpeak,
         })}
       </div>
-    </section>
+      <div className="tiles keys" dir={language === 'he' ? 'rtl' : 'ltr'}>
+        {letters === null ? (
+          <>
+            {keyboardGroups[language].map((value, index) => renderButton({
+              id: `group:${index}`,
+              label: Array.from(value).join(' '),
+              className: 'tile key group',
+              fast: true,
+              onActivate: () => onGroup(index),
+            }))}
+            {renderButton({
+              id: 'key:space', label: 'רווח', icon: 'space', className: 'tile key', fast: true,
+              onActivate: () => onType(' '),
+            })}
+          </>
+        ) : (
+          <>
+            {letters.map((letter) => renderButton({
+              id: `letter:${letter}`,
+              label: letter,
+              className: 'tile key letter',
+              fast: true,
+              onActivate: () => onType(letter),
+            }))}
+            {renderButton({
+              id: 'group:back', label: 'חזרה לקבוצות', icon: 'back', className: 'tile key', fast: true,
+              onActivate: () => onGroup(null),
+            })}
+          </>
+        )}
+      </div>
+      <div className="bar">
+        {renderButton({ id: 'key:delete', label: 'מחיקת אות', icon: 'backspace', fast: true, onActivate: onDelete })}
+        {renderButton({ id: 'keyboard:clear', label: 'ניקוי הכל', icon: 'close', onActivate: onClear })}
+        {renderButton({
+          id: 'key:language', label: language === 'he' ? 'English' : 'עברית', onActivate: onLanguage,
+        })}
+      </div>
+    </div>
   );
 }
 
-export function HelpScreen({ hidden, renderButton, onConfirm, onCancel }) {
+export function HelpScreen({ renderButton, onConfirm, onCancel }) {
   return (
-    <section id="help" hidden={hidden}>
-      <h2>לשלוח בקשת עזרה למטפלים?</h2>
-      <p className="notice">בקשת העזרה תישלח למטפלים אם ntfy הוגדר. שירותי חירום לא מוזעקים.</p>
-      <div className="actions" id="helpActions">
+    <div className="screen help">
+      <h1>לשלוח בקשת עזרה דחופה למטפל?</h1>
+      <p className="notice">שירותי חירום אינם מוזעקים.</p>
+      <div className="help-actions">
         {renderButton({
-          id: 'help:confirm',
-          label: 'אישור בקשת עזרה',
-          icon: 'bell',
-          className: 'danger',
-          onActivate: onConfirm,
+          id: 'help:confirm', label: 'כן, לשלוח', icon: 'siren', className: 'tile bell', onActivate: onConfirm,
         })}
         {renderButton({
-          id: 'help:cancel',
-          label: 'ביטול וחזרה',
-          onActivate: onCancel,
+          id: 'help:cancel', label: 'לא, חזרה', icon: 'back', className: 'tile', onActivate: onCancel,
         })}
       </div>
-    </section>
+    </div>
   );
 }
 
 export function SettingsScreen({
-  hidden,
-  fullscreen,
-  delay,
-  keyboardDelay,
-  gender,
-  phone,
-  inputMode,
-  trackingStatus,
-  backendConnected,
-  cameraReady,
-  calibrationBusy,
-  indicatorEnabled,
-  renderButton,
-  onDelay,
-  onKeyboardDelay,
-  onGender,
-  onContact,
-  onInputMode,
-  onIndicatorToggle,
-  onToggleFullscreen,
-  onCalibrate,
-  onBack,
+  prefs, inputMode, fullscreen, trackingStatus, camera, calibrationBusy, ntfy,
+  renderButton, onDelay, onKeyboardDelay, onPref, onInputMode, onToggleFullscreen, onCalibrate,
+  onSwitchCamera, onTest, onContact, onStatement, onBack,
 }) {
-  const stepper = (id, value, onChange) => (
-    <div className="stepper" id={id}>
-      {renderButton({
-        id: `${id}:increase`,
-        label: '+',
-        icon: 'up',
-        onActivate: () => onChange(0.5),
-      })}
-      <output>{value.toFixed(1)} שניות</output>
-      {renderButton({
-        id: `${id}:decrease`,
-        label: '−',
-        icon: 'down',
-        onActivate: () => onChange(-0.5),
-      })}
+  const stepper = (id, value, name, onChange) => (
+    <div className="stepper" role="group" aria-label={name}>
+      {renderButton({ id: `${id}:decrease`, icon: 'minus', ariaLabel: `פחות זמן, ${name}`, onActivate: () => onChange(-0.5) })}
+      <output aria-live="polite"><strong>{value.toFixed(1)}</strong> שניות</output>
+      {renderButton({ id: `${id}:increase`, icon: 'plus', ariaLabel: `יותר זמן, ${name}`, onActivate: () => onChange(0.5) })}
     </div>
   );
 
   return (
-    <section id="settings" hidden={hidden}>
-      <h2>הגדרות</h2>
+    <div className="screen settings">
+      <div className="topbar">
+        {renderButton({ id: 'settings:back', label: 'חזרה', icon: 'back', className: 'primary', onActivate: onBack })}
+        <h1>הגדרות</h1>
+        {renderButton({ id: 'settings:statement', label: 'הצהרת נגישות', icon: 'info', onActivate: onStatement })}
+      </div>
       <div className="settings-grid">
-        <div className="setting" id="calibrationSetting">
-          <h3>כיול מעקב מבט</h3>
-          <p className="calibration-description">בחרו שיטה כדי להתחבר ולבדוק את המצלמה. המשתמש מביט בנקודות; אין צורך בלחיצה בזמן הכיול.</p>
-          <div className="actions" id="calibrationActions">
-            {[
-              ['5p', '5 נקודות'],
-              ['9p', '9 נקודות'],
-              ['dense', 'רשת צפופה'],
-              ['lissajous', 'מסלול רציף'],
-            ].map(([method, label]) =>
-              renderButton({
-                id: `calibrate:${method}`,
-                label,
-                disabled: calibrationBusy,
-                onActivate: () => onCalibrate(method),
-              }),
-            )}
-          </div>
-          {!backendConnected && <p className="notice">בחירת תהליך כיול תתחבר לשרת EyeTrax; ודאו שהוא פועל.</p>}
-          {backendConnected && !cameraReady && <p className="notice">המצלמה תיבדק לפני תחילת הכיול.</p>}
-        </div>
-        <div className="setting">
-          <h3>השהיית מבט - מערכת</h3>
-          {stepper('stepper', delay, onDelay)}
-        </div>
-        <div className="setting">
-          <h3>לשון פנייה</h3>
-          <div className="actions" id="genderActions">
-            {['m', 'f'].map((value, index) =>
-              renderButton({
-                id: `gender:${value}`,
-                label: ['זכר', 'נקבה'][index],
-                pressed: gender === value,
-                onActivate: () => onGender(value),
-              }),
-            )}
-          </div>
-        </div>
-        <div className="setting">
-          <h3>השהיית מבט - מקלדת</h3>
-          {stepper('keyboardStepper', keyboardDelay, onKeyboardDelay)}
-        </div>
-        <div className="setting">
-          <h3>איש קשר לחירום</h3>
-          <p id="savedNumber" dir="ltr">{phone || 'לא הוגדר מספר'}</p>
-          <div className="actions" id="contactActions">
+        <section className="card" aria-labelledby="s-calibration">
+          <h2 id="s-calibration">כיול מבט</h2>
+          <p role="status" data-rest>
+            {trackingStatus}
+            {camera && <> · מצלמה <bdi dir="ltr">{camera.width}×{camera.height}</bdi></>}
+          </p>
+          <div className="row">
             {renderButton({
-              id: 'settings:contact',
-              label: 'הוספת איש קשר לחירום',
-              onActivate: onContact,
-            })}
-          </div>
-        </div>
-        <div className="setting">
-          <h3>אמצעי בחירה</h3>
-          <p id="trackingStatus" role="status">{trackingStatus}</p>
-          <div className="actions" id="inputModeActions">
-            {renderButton({
-              id: 'input:mouse',
-              label: 'עכבר',
-              pressed: inputMode === 'mouse',
-              onActivate: () => onInputMode('mouse'),
+              id: 'calibrate:13p', label: 'כיול מדויק', icon: 'calibrate', disabled: calibrationBusy,
+              onActivate: () => onCalibrate('13p'),
             })}
             {renderButton({
-              id: 'input:gaze',
-              label: 'מבט',
-              pressed: inputMode === 'gaze',
-              onActivate: () => onInputMode('gaze'),
+              id: 'calibrate:5p', label: 'כיול מהיר', disabled: calibrationBusy,
+              onActivate: () => onCalibrate('5p'),
             })}
           </div>
-          <div className="actions" id="gazeIndicatorActions">
+          <div className="row">
             {renderButton({
-              id: 'gaze-indicator-toggle',
-              label: indicatorEnabled ? 'כיבוי הנקודה הירוקה' : 'הצגת הנקודה הירוקה',
-              pressed: indicatorEnabled,
-              onActivate: onIndicatorToggle,
+              id: 'calibrate:recenter', label: 'תיקון סטייה', disabled: calibrationBusy,
+              onActivate: () => onCalibrate('recenter'),
+            })}
+            {renderButton({ id: 'camera:switch', label: 'החלפת מצלמה', onActivate: onSwitchCamera })}
+          </div>
+        </section>
+        <section className="card" aria-labelledby="s-delay">
+          <h2 id="s-delay">זמן מבט לבחירה</h2>
+          {stepper('delay', prefs.delay, 'זמן מבט לבחירה', onDelay)}
+        </section>
+        <section className="card" aria-labelledby="s-keys">
+          <h2 id="s-keys">זמן מבט במקלדת</h2>
+          {stepper('keyboardDelay', prefs.keyboardDelay, 'זמן מבט במקלדת', onKeyboardDelay)}
+        </section>
+        <section className="card" aria-labelledby="s-notify">
+          <h2 id="s-notify">התראות למטפל</h2>
+          <p>{ntfy.topic ? <>ערוץ ntfy: <bdi dir="ltr">{ntfy.topic}</bdi></> : 'ערוץ ההתראות לא הוגדר'}</p>
+          <div className="row">
+            {renderButton({ id: 'settings:test', label: 'הודעת בדיקה', icon: 'send', onActivate: onTest })}
+            {renderButton({ id: 'settings:contact', label: prefs.phone || 'איש קשר', icon: 'phone', onActivate: onContact })}
+          </div>
+        </section>
+        <section className="card" aria-labelledby="s-view">
+          <h2 id="s-view">פנייה ותצוגה</h2>
+          <div className="row">
+            {renderButton({ id: 'gender:m', label: 'זכר', pressed: prefs.gender === 'm', onActivate: () => onPref({ gender: 'm' }) })}
+            {renderButton({ id: 'gender:f', label: 'נקבה', pressed: prefs.gender === 'f', onActivate: () => onPref({ gender: 'f' }) })}
+          </div>
+          <div className="row">
+            {renderButton({
+              id: 'dot', label: prefs.gazeIndicator ? 'נקודת מבט: מוצגת' : 'נקודת מבט: מוסתרת',
+              pressed: prefs.gazeIndicator, onActivate: () => onPref({ gazeIndicator: !prefs.gazeIndicator }),
             })}
           </div>
-        </div>
+        </section>
+        <section className="card" aria-labelledby="s-control">
+          <h2 id="s-control">שליטה ומסך</h2>
+          <div className="row">
+            {renderButton({ id: 'input:gaze', label: 'מבט', icon: 'eye', pressed: inputMode === 'gaze', onActivate: () => onInputMode('gaze') })}
+            {renderButton({ id: 'input:mouse', label: 'עכבר', icon: 'mouse', pressed: inputMode === 'mouse', onActivate: () => onInputMode('mouse') })}
+          </div>
+          <div className="row">
+            {renderButton({
+              id: 'fullscreen',
+              label: fullscreen ? 'יציאה ממסך מלא' : 'כניסה למסך מלא',
+              icon: fullscreen ? 'minimize' : 'maximize',
+              control: true,
+              onActivate: onToggleFullscreen,
+            })}
+          </div>
+        </section>
       </div>
-      <div className="actions" id="settingsBack">
-        {renderButton({
-          id: 'fullscreen',
-          label: fullscreen ? 'יציאה ממסך מלא' : 'הפעלת מסך מלא',
-          control: true,
-          pressed: fullscreen,
-          onActivate: onToggleFullscreen,
-        })}
-        {renderButton({ id: 'settings:back', label: 'חזרה', onActivate: onBack })}
-      </div>
-    </section>
+    </div>
   );
 }
 
-export function ContactScreen({
-  hidden,
-  phoneDraft,
-  error,
-  renderButton,
-  onDigit,
-  onDelete,
-  onCancel,
-}) {
+export function ContactScreen({ phoneDraft, error, renderButton, onDigit, onDelete, onSave, onCancel }) {
+  const digit = (value) => renderButton({
+    id: `phone:${value}`, label: value, className: 'key', fast: true, onActivate: () => onDigit(value),
+  });
   return (
-    <section id="contact" hidden={hidden}>
-      <h2>מספר טלפון לחירום</h2>
-      <div className="message number" id="numberDisplay" dir="ltr" role="status">
-        {phoneDraft || '—'}
+    <div className="screen contact">
+      <div className="topbar">
+        {renderButton({ id: 'contact:cancel', label: 'ביטול', icon: 'back', onActivate: onCancel })}
+        <div className="message number" dir="ltr" role="status" aria-label="מספר טלפון">{phoneDraft || '—'}</div>
+        {renderButton({ id: 'phone:save', label: 'אישור', icon: 'check', className: 'primary', onActivate: onSave })}
       </div>
-      <div className="number-keys" id="numberKeys">
-        {'123456789'.split('').map((digit) =>
-          renderButton({
-            id: `phone:${digit}`,
-            label: digit,
-            fast: true,
-            onActivate: () => onDigit(digit),
-          }),
-        )}
-        {renderButton({
-          id: 'phone:save',
-          label: 'אישור',
-          className: 'primary',
-          fast: true,
-        })}
-        {renderButton({
-          id: 'phone:zero',
-          label: '0',
-          fast: true,
-          onActivate: () => onDigit('0'),
-        })}
-        {renderButton({
-          id: 'phone:delete',
-          label: 'מחיקה',
-          icon: 'backspace',
-          fast: true,
-          onActivate: onDelete,
-        })}
+      <p className="notice" role="alert">{error}</p>
+      <div className="number-keys" dir="ltr">
+        {Array.from('123456789').map(digit)}
+        <span />
+        {digit('0')}
+        {renderButton({ id: 'phone:delete', label: 'מחיקה', icon: 'backspace', fast: true, onActivate: onDelete })}
       </div>
-      <div className="actions" id="contactBack">
-        {renderButton({ id: 'contact:cancel', label: 'ביטול וחזרה', onActivate: onCancel })}
+    </div>
+  );
+}
+
+export function StatementScreen({ renderButton, onBack }) {
+  return (
+    <div className="screen statement">
+      <div className="topbar">
+        {renderButton({ id: 'statement:back', label: 'חזרה', icon: 'back', className: 'primary', onActivate: onBack })}
+        <h1>הצהרת נגישות</h1>
+        <span />
       </div>
-      <p className="notice" id="numberError" role="status">{error}</p>
-    </section>
+      <article className="card">
+        <p>EyeCan נועדה לאפשר תקשורת במבט לאנשים עם ALS ולכל מי שאינו יכול להשתמש בידיו.</p>
+        <p>המערכת תוכננה לפי ת״י 5568 והנחיות <bdi dir="ltr">WCAG 2.2</bdi>, בשאיפה לרמה AAA. זוהי גרסת הדגמה, וטרם בוצעה בדיקת נגישות מוסמכת.</p>
+        <ul>
+          <li><Icon name="eye" /> בחירה במבט, בעכבר, במגע או במקלדת</li>
+          <li><Icon name="check" /> ניגודיות של 7 ל־1 לפחות, כפתורים גדולים ותוויות טקסט</li>
+          <li><Icon name="settings" /> זמן הבחירה ניתן לשינוי, ואפשר להשהות את הבחירה</li>
+          <li><Icon name="sound" /> משוב קולי, חזותי וטקסטואלי לכל פעולה</li>
+        </ul>
+      </article>
+    </div>
   );
 }

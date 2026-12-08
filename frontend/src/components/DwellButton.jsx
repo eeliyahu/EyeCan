@@ -7,8 +7,6 @@ export function DwellButton({
   icon,
   fast = false,
   control = false,
-  tone,
-  surface,
   tracking,
   chosen,
   progress = 0,
@@ -17,11 +15,10 @@ export function DwellButton({
   onMouseActivate,
   pressed,
   ariaLabel,
-  tabIndex,
-  ariaDisabled,
   disabled = false,
+  unavailable = false,
 }) {
-  const classes = [className, tracking && 'tracking', chosen && 'chosen']
+  const classes = ['dwell', className, tracking && 'tracking', chosen && 'chosen']
     .filter(Boolean)
     .join(' ');
 
@@ -34,26 +31,24 @@ export function DwellButton({
       data-control={control ? 'true' : undefined}
       aria-label={ariaLabel}
       aria-pressed={pressed}
-      aria-disabled={ariaDisabled}
-      tabIndex={tabIndex}
+      aria-disabled={unavailable || undefined}
       disabled={disabled}
-      data-unavailable={disabled ? 'true' : undefined}
-      style={{ '--tone': tone, '--tile-bg': surface }}
+      style={{ '--progress': `${chosen ? 100 : progress}%` }}
       onClick={(event) => {
         if (event.detail === 0) onKeyboardActivate?.(id);
         else onMouseActivate?.(id);
       }}
     >
       {icon && <Icon name={icon} />}
-      <span>{label}</span>
-      <span
-        className="ring"
-        hidden={!tracking && !chosen}
-        aria-hidden="true"
-        style={{ '--progress': `${chosen ? 100 : progress}%` }}
-      >
-        <span>{chosen ? '✓' : remaining}</span>
-      </span>
+      {label && <span className="label">{label}</span>}
+      {(tracking || chosen) && (
+        <>
+          <span className="fill" aria-hidden="true" />
+          <span className="ring" aria-hidden="true">
+            <span>{chosen ? <Icon name="check" className="ring-check" /> : remaining}</span>
+          </span>
+        </>
+      )}
     </button>
   );
 }

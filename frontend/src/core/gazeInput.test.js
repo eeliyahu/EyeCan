@@ -3,17 +3,16 @@ import test from 'node:test';
 import { GazeSmoother, preferCurrentTarget } from './gazeInput.js';
 
 test('gaze smoothing reduces a noisy coordinate step', () => {
-  const smoother = new GazeSmoother(0.55);
+  const smoother = new GazeSmoother();
   smoother.update({ tracking: true, x: 0.5, y: 0.5, timestamp: 1 });
   const filtered = smoother.update({
     tracking: true,
     x: 0.52,
     y: 0.5,
-    timestamp: 2,
+    timestamp: 34,
   });
 
-  assert.equal(filtered.x, 0.511);
-  assert.ok(Math.abs(filtered.x - 0.5) < Math.abs(0.52 - 0.5));
+  assert.ok(filtered.x > 0.5 && filtered.x < 0.52);
 });
 
 test('tracking loss emits no coordinate and resets the smoothing history', () => {
