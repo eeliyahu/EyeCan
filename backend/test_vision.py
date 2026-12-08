@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import numpy as np
 
-from backend import supervise, vision
+from backend import supervise, vision, window
 
 
 class CalibrationFitTests(unittest.TestCase):
@@ -81,3 +81,15 @@ class SuperviseTest(unittest.TestCase):
                 code = supervise.main(root / "server.py", root / "server.log")
         self.assertEqual(code, 1)
         self.assertEqual(call.call_count, supervise.MAX_QUICK_FAILURES)
+
+
+class WindowTitleTest(unittest.TestCase):
+    def test_only_the_app_window_matches(self):
+        self.assertTrue(window.is_eyecan_title("EyeCan - תקשורת במבט"))
+        self.assertTrue(window.is_eyecan_title("\u202bEyeCan - תקשורת במבט\u202c"))
+        self.assertFalse(window.is_eyecan_title("EyeCan - סייר הקבצים"))
+        self.assertFalse(window.is_eyecan_title("מערכת EyeCan לחולי ALS - Visual Studio Code"))
+
+    def test_title_matches_the_page(self):
+        page = (Path(__file__).resolve().parents[1] / "frontend" / "index.html").read_text(encoding="utf-8")
+        self.assertIn(f"<title>{window.PAGE_TITLE}</title>", page)

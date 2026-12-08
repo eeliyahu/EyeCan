@@ -22,6 +22,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "eyetrax" / "src"))
 sys.path.insert(0, str(ROOT))
 
+# Without this, opening a USB webcam through Media Foundation can take over a minute.
+# It has to be set before anything imports cv2.
+os.environ.setdefault("OPENCV_VIDEOIO_MSMF_ENABLE_HW_TRANSFORMS", "0")
+
 import numpy as np
 from sklearn.exceptions import NotFittedError
 from sklearn.utils.validation import check_is_fitted

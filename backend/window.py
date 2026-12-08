@@ -11,6 +11,15 @@ import time
 
 VK_F11 = 0x7A
 KEY_UP = 0x0002
+# The page title (frontend/index.html). Other windows, such as the project folder in
+# Explorer or an editor, also mention EyeCan, so the whole title has to match.
+PAGE_TITLE = "EyeCan - תקשורת במבט"
+# Browsers with a right-to-left interface wrap titles in invisible direction marks.
+DIRECTION_MARKS = dict.fromkeys(map(ord, "\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069"))
+
+
+def is_eyecan_title(title: str) -> bool:
+    return title.translate(DIRECTION_MARKS).startswith(PAGE_TITLE)
 
 
 def window_control(action: str) -> dict[str, bool]:
@@ -35,7 +44,7 @@ def window_control(action: str) -> dict[str, bool]:
     title = ctypes.create_unicode_buffer(256)
     if window:
         user32.GetWindowTextW(window, title, 256)
-    if "EyeCan" not in title.value:
+    if not is_eyecan_title(title.value):
         return {"ok": False, "fullscreen": False}
 
     def is_fullscreen() -> bool:
