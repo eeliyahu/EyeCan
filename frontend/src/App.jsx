@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { DwellButton } from './components/DwellButton.jsx';
+import { CalibrationOverlay } from './components/CalibrationOverlay.jsx';
 import {
   ContactScreen,
   HelpScreen,
@@ -10,23 +11,39 @@ import {
 import { DwellEngine } from './core/dwellEngine.js';
 import { GazeSmoother, preferCurrentTarget } from './core/gazeInput.js';
 
-const STORAGE_KEY = 'aac-prefs-v2';
+const STORAGE_KEY = 'aac-prefs-v3';
+const LEGACY_STORAGE_KEY = 'aac-prefs-v2';
+const CALIBRATION_KEY = 'eyecan-calibration-complete-v1';
+const FULLSCREEN_AUTO_KEY = 'eyecan-fullscreen-auto-attempted-v1';
 const defaults = {
-  delay: 2.5,
-  keyboardDelay: 1.5,
+  delay: 1,
+  keyboardDelay: 0.5,
   gender: 'm',
   theme: 'light',
   phone: '',
+  gazeIndicator: false,
 };
+
+function readStorageFlag(key) {
+  try {
+    return localStorage.getItem(key) === 'true';
+  } catch {
+    return false;
+  }
+}
 
 function readPrefs() {
   try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+    const storedPrefs = localStorage.getItem(STORAGE_KEY);
+    const isLegacy = storedPrefs === null;
+    const saved = JSON.parse(
+      storedPrefs || localStorage.getItem(LEGACY_STORAGE_KEY) || '{}',
+    );
     return {
-      delay: Number.isFinite(saved.delay)
+      delay: Number.isFinite(saved.delay) && !(isLegacy && saved.delay === 2.5)
         ? Math.min(5.5, Math.max(0.5, Math.round(saved.delay * 2) / 2))
         : defaults.delay,
-      keyboardDelay: Number.isFinite(saved.keyboardDelay)
+      keyboardDelay: Number.isFinite(saved.keyboardDelay) && !(isLegacy && saved.keyboardDelay === 1.5)
         ? Math.min(2.5, Math.max(0.5, Math.round(saved.keyboardDelay * 2) / 2))
         : defaults.keyboardDelay,
       gender: ['m', 'f'].includes(saved.gender) ? saved.gender : defaults.gender,
@@ -34,6 +51,9 @@ function readPrefs() {
       phone: typeof saved.phone === 'string'
         ? saved.phone.replace(/\D/g, '').slice(0, 15)
         : defaults.phone,
+      gazeIndicator: typeof saved.gazeIndicator === 'boolean'
+        ? saved.gazeIndicator
+        : defaults.gazeIndicator,
     };
   } catch {
     return { ...defaults };
@@ -44,18 +64,27 @@ export default function App() {
   const [prefs, setPrefs] = useState(readPrefs);
   const prefsRef = useRef(prefs);
   prefsRef.current = prefs;
+  const [firstRun, setFirstRun] = useState(() => !readStorageFlag(CALIBRATION_KEY));
   const [paused, setPaused] = useState(false);
   const pausedRef = useRef(paused);
   pausedRef.current = paused;
   const [sound, setSound] = useState(true);
   const soundRef = useRef(sound);
   soundRef.current = sound;
-  const [inputMode, setInputMode] = useState('mouse');
+  const [inputMode, setInputMode] = useState('gaze');
   const inputModeRef = useRef(inputMode);
   inputModeRef.current = inputMode;
   const [backendConnected, setBackendConnected] = useState(false);
   const [cameraReady, setCameraReady] = useState(false);
   const [calibrationBusy, setCalibrationBusy] = useState(false);
+  const [calibration, setCalibration] = useState(
+    () => readStorageFlag(CALIBRATION_KEY) ? null : { phase: 'intro' },
+  );
+  const [gazePoint, setGazePoint] = useState(null);
+  const [fullscreen, setFullscreen] = useState(Boolean(document.fullscreenElement));
+  const [fullscreenAutoAttempted, setFullscreenAutoAttempted] = useState(
+    () => readStorageFlag(FULLSCREEN_AUTO_KEY),
+  );
   const [screen, setScreen] = useState('home');
   const [returnScreen, setReturnScreen] = useState('home');
   const [message, setMessage] = useState('');
@@ -73,10 +102,180 @@ export default function App() {
   const actionsRef = useRef({});
   const engineRef = useRef(null);
   const socketRef = useRef(null);
+  const notificationSocketRef = useRef(null);
+  const pendingNotificationsRef = useRef([]);
+  const notificationRequestsRef = useRef(0);
   const pendingCalibrationRef = useRef(null);
   const smootherRef = useRef(new GazeSmoother());
   const trackingTimeout = useRef(null);
   const gazeWasTracking = useRef(false);
+
+  const markInitialCalibrationComplete = () => {
+    try {
+      localStorage.setItem(CALIBRATION_KEY, 'true');
+    } catch (error) {
+      setStatus(`לא ניתן לשמור את מצב הכיול בדפדפן: ${error.message}`);
+    }
+    setFirstRun(false);
+  };
+
+  const handleNotificationResult = (payload, socket) => {
+    if (payload.success) {
+      setStatus('ההתראה נשלחה למטפלים');
+    } else {
+      const detail = typeof payload.message === 'string' ? ` — ${payload.message}` : '';
+      setStatus(payload.configured === false
+        ? `התראת מטפלים לא נשלחה; בדקו את הגדרות ntfy בשרת${detail}`
+        : `התראת מטפלים לא נשלחה; בדקו את חיבור השרת${detail}`);
+    }
+
+    if (socket === notificationSocketRef.current) {
+      notificationRequestsRef.current = Math.max(0, notificationRequestsRef.current - 1);
+      if (
+        notificationRequestsRef.current === 0 &&
+        pendingNotificationsRef.current.length === 0
+      ) {
+        socket.close();
+      }
+    }
+  };
+
+  const flushNotifications = (socket, temporary) => {
+    const pending = pendingNotificationsRef.current;
+    while (pending.length && socket.readyState === WebSocket.OPEN) {
+      try {
+        socket.send(JSON.stringify(pending[0]));
+      } catch {
+        failPendingNotifications();
+        return;
+      }
+      pending.shift();
+      if (temporary) notificationRequestsRef.current += 1;
+    }
+  };
+
+  const failPendingNotifications = () => {
+    if (!pendingNotificationsRef.current.length) return;
+    pendingNotificationsRef.current = [];
+    setStatus('התראת מטפלים לא נשלחה: שרת EyeCan לא פועל');
+  };
+
+  const connectNotificationSocket = () => {
+    const current = notificationSocketRef.current;
+    if (current?.readyState === WebSocket.OPEN) {
+      flushNotifications(current, true);
+      return;
+    }
+    if (current?.readyState === WebSocket.CONNECTING) return;
+
+    try {
+      const socket = new WebSocket('ws://127.0.0.1:8765');
+      notificationSocketRef.current = socket;
+      notificationRequestsRef.current = 0;
+      socket.onopen = () => flushNotifications(socket, true);
+      socket.onmessage = (event) => {
+        let payload;
+        try {
+          payload = JSON.parse(event.data);
+        } catch {
+          return;
+        }
+        if (payload.type === 'notification_result') {
+          handleNotificationResult(payload, socket);
+        } else if (payload.type === 'error') {
+          handleNotificationResult({ success: false, message: payload.message }, socket);
+        }
+      };
+      socket.onerror = failPendingNotifications;
+      socket.onclose = () => {
+        if (notificationSocketRef.current !== socket) return;
+        notificationSocketRef.current = null;
+        if (notificationRequestsRef.current || pendingNotificationsRef.current.length) {
+          notificationRequestsRef.current = 0;
+          pendingNotificationsRef.current = [];
+          setStatus('שרת EyeCan נסגר לפני שאישר את ההתראה; הפעילו מחדש את השרת המקומי');
+        }
+      };
+    } catch {
+      failPendingNotifications();
+    }
+  };
+
+  const notifyCaregivers = (text, urgent = false) => {
+    const message = text.trim();
+    if (!message) return;
+    if (message.length > 500) {
+      setStatus('ההתראה לא נשלחה: ההודעה ארוכה מדי');
+      return;
+    }
+    const command = {
+      type: 'notify',
+      message,
+      priority: urgent ? 'urgent' : 'default',
+    };
+    const socket = socketRef.current;
+    if (socket?.readyState === WebSocket.OPEN) {
+      try {
+        socket.send(JSON.stringify(command));
+      } catch {
+        setStatus('חיבור שרת EyeCan נותק לפני שליחת ההתראה; הפעילו מחדש את השרת המקומי');
+      }
+      return;
+    }
+
+    pendingNotificationsRef.current.push(command);
+    setStatus('שולח התראה למטפלים…');
+    if (socket?.readyState !== WebSocket.CONNECTING) connectNotificationSocket();
+  };
+
+  useEffect(() => {
+    const updateFullscreen = () => setFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', updateFullscreen);
+    return () => document.removeEventListener('fullscreenchange', updateFullscreen);
+  }, []);
+
+  useEffect(() => {
+    if (fullscreen || fullscreenAutoAttempted) return undefined;
+
+    let attempted = false;
+    const cleanup = () => {
+      document.removeEventListener('pointerdown', enterOnFirstGesture, true);
+      document.removeEventListener('keydown', enterOnFirstGesture, true);
+    };
+    const markAttempted = () => {
+      try {
+        localStorage.setItem(FULLSCREEN_AUTO_KEY, 'true');
+      } catch {
+        setStatus('לא ניתן לשמור את העדפת המסך המלא בדפדפן');
+      }
+      setFullscreenAutoAttempted(true);
+    };
+    const enterOnFirstGesture = () => {
+      if (attempted) return;
+      attempted = true;
+      cleanup();
+      if (document.fullscreenElement) {
+        markAttempted();
+        return;
+      }
+      const requestFullscreen = document.documentElement.requestFullscreen;
+      if (!requestFullscreen) {
+        markAttempted();
+        setStatus('מסך מלא אינו נתמך; אפשר להפעיל אותו דרך ההגדרות');
+        return;
+      }
+      requestFullscreen.call(document.documentElement)
+        .then(markAttempted)
+        .catch((error) => {
+          markAttempted();
+          setStatus(`הדפדפן חסם מסך מלא; אפשר להפעיל אותו דרך ההגדרות (${error.message})`);
+        });
+    };
+
+    document.addEventListener('pointerdown', enterOnFirstGesture, true);
+    document.addEventListener('keydown', enterOnFirstGesture, true);
+    return cleanup;
+  }, [fullscreen, fullscreenAutoAttempted]);
 
   if (!engineRef.current) {
     engineRef.current = new DwellEngine({
@@ -106,6 +305,17 @@ export default function App() {
   }
 
   const engine = engineRef.current;
+
+  useEffect(() => {
+    if (!['complete', 'cancelled'].includes(calibration?.phase)) return undefined;
+    const timer = setTimeout(() => {
+      setCalibration(null);
+      setCalibrationBusy(false);
+      engine.update(null, null);
+      setScreen(returnScreen);
+    }, 1400);
+    return () => clearTimeout(timer);
+  }, [calibration?.phase, engine, returnScreen]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = prefs.theme;
@@ -139,24 +349,14 @@ export default function App() {
   }, [screen, paused, prefs.delay, prefs.keyboardDelay, prefs.gender, message]);
 
   useEffect(() => {
-    const pointerMove = (event) => {
-      if (inputModeRef.current === 'mouse') engine.update(event.clientX, event.clientY);
-    };
-    const pointerLeave = () => {
-      if (inputModeRef.current === 'mouse') engine.update(null, null);
-    };
     const blur = () => engine.update(null, null);
     const visibility = () => {
       if (document.hidden) engine.update(null, null);
     };
 
-    window.addEventListener('pointermove', pointerMove);
-    document.documentElement.addEventListener('pointerleave', pointerLeave);
     window.addEventListener('blur', blur);
     document.addEventListener('visibilitychange', visibility);
     return () => {
-      window.removeEventListener('pointermove', pointerMove);
-      document.documentElement.removeEventListener('pointerleave', pointerLeave);
       window.removeEventListener('blur', blur);
       document.removeEventListener('visibilitychange', visibility);
       engine.cancel();
@@ -187,6 +387,7 @@ export default function App() {
       clearTimeout(trackingTimeout.current);
       smootherRef.current.reset();
       engine.update(null, null);
+      setGazePoint(null);
       if (gazeWasTracking.current) {
         const messages = {
           face_not_found: 'המערכת לא מזהה פנים',
@@ -242,6 +443,7 @@ export default function App() {
         setBackendConnected(true);
         setCameraReady(false);
         setTrackingStatus('שרת EyeTrax מחובר; פותח מצלמה מקומית');
+        flushNotifications(socket, false);
         sendViewport();
         socket.send(JSON.stringify({ type: 'start', camera: 0 }));
         const method = pendingCalibrationRef.current;
@@ -277,7 +479,7 @@ export default function App() {
             error: `שגיאת EyeTrax: ${payload.message}`,
           };
           setTrackingStatus(labels[payload.status] || payload.status);
-          if (['camera_ready', 'calibration_required'].includes(payload.status)) {
+          if (['camera_ready', 'calibration_required', 'tracking_ready'].includes(payload.status)) {
             setCameraReady(true);
           }
           if ([
@@ -286,7 +488,6 @@ export default function App() {
             'calibrating',
             'calibration_complete',
             'calibration_cancelled',
-            'tracking_ready',
             'error',
             'stopped',
           ].includes(payload.status)) {
@@ -306,14 +507,49 @@ export default function App() {
             setStatus('מצלמה ומודל כיול מוכנים; ממתין למבט');
           }
           if (payload.status === 'calibrating') {
-            setStatus('הכיול נפתח בחלון EyeTrax במסך מלא; הביטו בנקודות או לחצו Esc לביטול.');
+            setCalibration((current) => current || { phase: 'face_wait' });
+            setStatus('הכיול מוצג בתוך האפליקציה; הביטו בנקודות שעל המסך.');
           }
+          if (payload.status === 'calibration_complete') {
+            markInitialCalibrationComplete();
+            setCalibration({ phase: 'complete' });
+          }
+          if (payload.status === 'tracking_ready' && firstRun) {
+            markInitialCalibrationComplete();
+            setCalibration(null);
+            setScreen('home');
+          }
+          if (payload.status === 'calibration_cancelled') {
+            setCalibration((current) => current ? { phase: 'cancelled' } : current);
+          }
+          if (payload.status === 'error') {
+            setCalibration((current) => current
+              ? { phase: 'error', message: payload.message }
+              : current);
+          }
+          return;
+        }
+
+        if (payload.type === 'calibration') {
+          setCalibration(payload);
+          return;
+        }
+
+        if (payload.type === 'notification_result') {
+          handleNotificationResult(payload, socket);
           return;
         }
 
         if (payload.type === 'error') {
           setCalibrationBusy(false);
+          if (typeof payload.message === 'string' && payload.message.includes('notify')) {
+            handleNotificationResult({ success: false, message: payload.message }, socket);
+            return;
+          }
           setStatus(`שגיאת חיבור EyeTrax: ${payload.message}`);
+          setCalibration((current) => current
+            ? { phase: 'error', message: payload.message }
+            : current);
           return;
         }
 
@@ -335,23 +571,33 @@ export default function App() {
           setStatus('מעקב המבט פעיל — התמקדו באריח לבחירה');
         }
         gazeWasTracking.current = true;
+        if (prefsRef.current.gazeIndicator) setGazePoint(point);
         engine.update(point.x * window.innerWidth, point.y * window.innerHeight);
       };
       socket.onerror = () => {
         if (cancelled) return;
+        failPendingNotifications();
         setBackendConnected(false);
         setCameraReady(false);
         pendingCalibrationRef.current = null;
+        setGazePoint(null);
         setCalibrationBusy(false);
+        setCalibration((current) => current && current.phase === 'connecting'
+          ? { phase: 'error', message: 'שרת EyeTrax אינו זמין; הפעילו אותו ונסו שוב.' }
+          : current);
         setTrackingStatus('שרת EyeTrax אינו זמין; בדקו שהשרת המקומי פועל');
       };
       socket.onclose = () => {
         if (socketRef.current === socket) socketRef.current = null;
         if (cancelled) return;
+        failPendingNotifications();
         setBackendConnected(false);
         setCameraReady(false);
         pendingCalibrationRef.current = null;
         setCalibrationBusy(false);
+        setCalibration((current) => current && !['complete', 'cancelled'].includes(current.phase)
+          ? { phase: 'error', message: 'החיבור לשרת EyeTrax נותק.' }
+          : current);
         stopTracking('connection_closed');
         if (!cancelled) {
           setTrackingStatus('החיבור לשרת EyeTrax נותק; מנסה להתחבר מחדש');
@@ -401,8 +647,9 @@ export default function App() {
     setScreen(nextScreen);
   };
 
-  const say = (text) => {
+  const say = (text, { urgent = false } = {}) => {
     setStatus(text);
+    notifyCaregivers(text, urgent);
     if (!soundRef.current) return;
     if (!('speechSynthesis' in window)) {
       if (screen !== 'keyboard') setStatus(`${text} · הקראה אינה זמינה`);
@@ -445,6 +692,7 @@ export default function App() {
     engine.update(null, null);
     inputModeRef.current = mode;
     setInputMode(mode);
+    if (mode === 'mouse') setGazePoint(null);
     setTrackingStatus(mode === 'mouse' ? 'עכבר פעיל' : 'ממתין לחיבור EyeTrax');
     setStatus(mode === 'mouse' ? 'מצב עכבר פעיל' : 'מתחבר לשרת EyeTrax המקומי');
   };
@@ -453,15 +701,49 @@ export default function App() {
     const socket = socketRef.current;
     if (socket?.readyState === WebSocket.OPEN) {
       setCalibrationBusy(true);
-      setStatus('מתחיל כיול EyeTrax; הביטו בנקודות המוצגות במסך מלא');
+      setCalibration({ phase: 'face_wait', method });
+      setStatus('הכיול מוצג בתוך האפליקציה');
       socket.send(JSON.stringify({ type: 'calibrate', method }));
       return;
     }
 
     pendingCalibrationRef.current = method;
     setCalibrationBusy(true);
+    setCalibration({ phase: 'connecting', method });
     setStatus('מתחבר לשרת המקומי כדי להתחיל כיול');
     if (inputModeRef.current !== 'gaze') setInput('gaze');
+  };
+
+  const cancelCalibration = () => {
+    pendingCalibrationRef.current = null;
+    const socket = socketRef.current;
+    if (socket?.readyState === WebSocket.OPEN) {
+      setCalibration({ phase: 'cancelling' });
+      socket.send(JSON.stringify({ type: 'cancel_calibration' }));
+    } else {
+      setCalibrationBusy(false);
+      setCalibration({ phase: 'cancelled' });
+    }
+  };
+
+  const dismissCalibration = () => {
+    setCalibration(null);
+    setCalibrationBusy(false);
+    setScreen(returnScreen);
+  };
+
+  const toggleFullscreen = async () => {
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else if (document.documentElement.requestFullscreen) {
+        await document.documentElement.requestFullscreen();
+      } else {
+        setStatus('מסך מלא אינו נתמך בדפדפן הזה');
+      }
+    } catch (error) {
+      setStatus(`לא ניתן להפעיל מסך מלא: ${error.message}`);
+    }
   };
 
   const activate = (id) => {
@@ -499,11 +781,11 @@ export default function App() {
     const helpText = prefs.gender === 'f'
       ? 'אני צריכה עזרה דחופה'
       : 'אני צריך עזרה דחופה';
-    say(helpText);
+    say(helpText, { urgent: true });
     window.dispatchEvent(new CustomEvent('aac:help', {
-      detail: { demo: true, message: helpText, phone: prefs.phone },
+      detail: { message: helpText, phone: prefs.phone },
     }));
-    showScreen('home', 'בקשת עזרה הודגמה — לא נשלחה הודעה אמיתית');
+    showScreen('home', 'נבחרה בקשת עזרה; שירותי חירום לא הוזעקו');
   };
 
   const controls = {
@@ -535,6 +817,11 @@ export default function App() {
     'settings:back': () => showScreen(returnScreen),
     'input:mouse': () => setInput('mouse'),
     'input:gaze': () => setInput('gaze'),
+    'gaze-indicator-toggle': () => updatePrefs((current) => ({
+      ...current,
+      gazeIndicator: !current.gazeIndicator,
+    })),
+    fullscreen: toggleFullscreen,
     'phone:save': () => {
       if (!/^\d{7,15}$/.test(phoneDraft)) {
         setPhoneError('יש להזין מספר בן 7–15 ספרות');
@@ -625,8 +912,9 @@ export default function App() {
         progress={dwellProgress?.targetId === id ? dwellProgress.percent : 0}
         remaining={dwellProgress?.targetId === id ? dwellProgress.remaining.toFixed(1) : ''}
         onKeyboardActivate={activateFromKeyboard}
-        ariaDisabled={paused || disabled}
-        tabIndex={paused || disabled ? -1 : 0}
+        onMouseActivate={activate}
+        ariaDisabled={disabled}
+        tabIndex={disabled ? -1 : 0}
       />
     );
   };
@@ -647,6 +935,7 @@ export default function App() {
         progress={dwellProgress?.targetId === 'settings' ? dwellProgress.percent : 0}
         remaining={dwellProgress?.targetId === 'settings' ? dwellProgress.remaining.toFixed(1) : ''}
         onKeyboardActivate={activateFromKeyboard}
+        onMouseActivate={activate}
       />
       <DwellButton
         id="theme"
@@ -661,6 +950,7 @@ export default function App() {
         progress={dwellProgress?.targetId === 'theme' ? dwellProgress.percent : 0}
         remaining={dwellProgress?.targetId === 'theme' ? dwellProgress.remaining.toFixed(1) : ''}
         onKeyboardActivate={activateFromKeyboard}
+        onMouseActivate={activate}
       />
       <main>
         <HomeScreen hidden={screen !== 'home'} gender={prefs.gender} renderButton={renderButton} />
@@ -684,6 +974,7 @@ export default function App() {
         />
         <SettingsScreen
           hidden={screen !== 'settings'}
+          fullscreen={fullscreen}
           delay={prefs.delay}
           keyboardDelay={prefs.keyboardDelay}
           gender={prefs.gender}
@@ -693,6 +984,7 @@ export default function App() {
           backendConnected={backendConnected}
           cameraReady={cameraReady}
           calibrationBusy={calibrationBusy}
+          indicatorEnabled={prefs.gazeIndicator}
           renderButton={renderButton}
           onDelay={(delta) => updateDelay('delay', delta)}
           onKeyboardDelay={(delta) => updateDelay('keyboardDelay', delta)}
@@ -703,6 +995,11 @@ export default function App() {
             showScreen('contact');
           }}
           onInputMode={setInput}
+          onIndicatorToggle={() => updatePrefs((current) => ({
+            ...current,
+            gazeIndicator: !current.gazeIndicator,
+          }))}
+          onToggleFullscreen={toggleFullscreen}
           onCalibrate={requestCalibration}
           onBack={() => showScreen(returnScreen)}
         />
@@ -736,6 +1033,7 @@ export default function App() {
           progress={dwellProgress?.targetId === 'eye' ? dwellProgress.percent : 0}
           remaining={dwellProgress?.targetId === 'eye' ? dwellProgress.remaining.toFixed(1) : ''}
           onKeyboardActivate={activateFromKeyboard}
+          onMouseActivate={activate}
         />
         <div className="feedback">
           <p id="status" role="status" aria-live="polite">{status}</p>
@@ -753,8 +1051,26 @@ export default function App() {
           progress={dwellProgress?.targetId === 'sound' ? dwellProgress.percent : 0}
           remaining={dwellProgress?.targetId === 'sound' ? dwellProgress.remaining.toFixed(1) : ''}
           onKeyboardActivate={activateFromKeyboard}
+          onMouseActivate={activate}
         />
       </footer>
+      {prefs.gazeIndicator && gazePoint && inputMode === 'gaze' && !calibration && (
+        <div
+          id="gazeIndicator"
+          className="gaze-indicator"
+          style={{
+            left: `${gazePoint.x * 100}%`,
+            top: `${gazePoint.y * 100}%`,
+          }}
+          aria-hidden="true"
+        />
+      )}
+      <CalibrationOverlay
+        calibration={calibration}
+        onStart={requestCalibration}
+        onCancel={cancelCalibration}
+        onDismiss={dismissCalibration}
+      />
     </>
   );
 }

@@ -14,6 +14,7 @@ export function DwellButton({
   progress = 0,
   remaining = '',
   onKeyboardActivate,
+  onMouseActivate,
   pressed,
   ariaLabel,
   tabIndex,
@@ -40,6 +41,7 @@ export function DwellButton({
       style={{ '--tone': tone, '--tile-bg': surface }}
       onClick={(event) => {
         if (event.detail === 0) onKeyboardActivate?.(id);
+        else onMouseActivate?.(id);
       }}
     >
       {icon && <Icon name={icon} />}

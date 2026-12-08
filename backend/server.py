@@ -3,12 +3,17 @@ from __future__ import annotations
 import asyncio
 import json
 import math
+import os
 from pathlib import Path
 import queue
+import re
 import sys
 import threading
 import time
 from typing import Any
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlparse
+from urllib.request import Request, urlopen
 
 from websockets.asyncio.server import ServerConnection, serve
 from websockets.exceptions import ConnectionClosed
@@ -21,11 +26,9 @@ from sklearn.exceptions import NotFittedError
 from sklearn.utils.validation import check_is_fitted
 
 from eyetrax import GazeEstimator
-from eyetrax.calibration import (
-    run_5_point_calibration,
-    run_9_point_calibration,
-    run_dense_grid_calibration,
-    run_lissajous_calibration,
+from eyetrax.calibration.common import (
+    compute_grid_points,
+    compute_grid_points_from_shape,
 )
 from eyetrax.utils.screen import get_screen_size
 from eyetrax.utils.video import open_camera
@@ -40,12 +43,83 @@ ALLOWED_ORIGINS = [
     "http://127.0.0.1:4173",
     "http://localhost:4173",
 ]
-CALIBRATIONS = {
-    "5p": run_5_point_calibration,
-    "9p": run_9_point_calibration,
-    "dense": run_dense_grid_calibration,
-    "lissajous": run_lissajous_calibration,
-}
+CALIBRATION_METHODS = {"5p", "9p", "dense", "lissajous"}
+
+
+class NtfyConfigurationError(ValueError):
+    pass
+
+
+class NtfyPublishError(RuntimeError):
+    pass
+
+
+def load_ntfy_env(path: Path | None = None) -> None:
+    env_path = path or ROOT / "backend" / ".env"
+    if not env_path.exists():
+        return
+
+    allowed_names = {"NTFY_TOPIC", "NTFY_BASE_URL", "NTFY_TOKEN"}
+    for line_number, raw_line in enumerate(env_path.read_text(encoding="utf-8").splitlines(), 1):
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if "=" not in line:
+            raise ValueError(f"{env_path}:{line_number}: expected NAME=VALUE")
+        name, value = (part.strip() for part in line.split("=", 1))
+        if name not in allowed_names:
+            raise ValueError(f"{env_path}:{line_number}: unsupported ntfy setting {name!r}")
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in {"'", '"'}:
+            value = value[1:-1]
+        os.environ.setdefault(name, value)
+
+
+def publish_ntfy(message: str, priority: str = "default") -> None:
+    topic = os.environ.get("NTFY_TOPIC", "").strip()
+    base_url = os.environ.get("NTFY_BASE_URL", "https://ntfy.sh").strip().rstrip("/")
+    token = os.environ.get("NTFY_TOKEN", "").strip()
+
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", topic):
+        raise NtfyConfigurationError("NTFY_TOPIC must be set to a valid ntfy topic.")
+    parsed_url = urlparse(base_url)
+    if (
+        parsed_url.scheme not in {"http", "https"}
+        or not parsed_url.netloc
+        or parsed_url.username
+        or parsed_url.password
+        or parsed_url.query
+        or parsed_url.fragment
+    ):
+        raise NtfyConfigurationError("NTFY_BASE_URL must be an HTTP(S) server URL.")
+    if token and parsed_url.scheme != "https":
+        raise NtfyConfigurationError("NTFY_TOKEN requires an HTTPS server URL.")
+    if not isinstance(priority, str) or priority not in {"default", "urgent"}:
+        raise ValueError("priority must be default or urgent")
+
+    headers = {
+        "Content-Type": "text/plain; charset=utf-8",
+        "Title": "EyeCan",
+        "Priority": "5" if priority == "urgent" else "3",
+    }
+    if priority == "urgent":
+        headers["Tags"] = "rotating_light"
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+
+    request = Request(
+        f"{base_url}/{topic}",
+        data=message.encode("utf-8"),
+        headers=headers,
+        method="POST",
+    )
+    try:
+        with urlopen(request, timeout=8) as response:
+            if not 200 <= response.status < 300:
+                raise NtfyPublishError("ntfy rejected the notification.")
+    except HTTPError as error:
+        raise NtfyPublishError(f"ntfy rejected the notification (HTTP {error.code}).") from None
+    except (URLError, TimeoutError, OSError):
+        raise NtfyPublishError("Could not reach the configured ntfy server.") from None
 
 
 def map_screen_to_viewport(
@@ -99,6 +173,66 @@ def validate_viewport(value: Any) -> dict[str, float]:
     return parsed
 
 
+def viewport_point_to_screen(
+    x: float,
+    y: float,
+    viewport: dict[str, float],
+) -> tuple[int, int]:
+    scale = viewport["dpr"]
+    left = viewport["screen_x"] * scale
+    top = (
+        viewport["screen_y"] + max(0.0, viewport["outer_height"] - viewport["height"])
+    ) * scale
+    return (
+        round(left + x * viewport["width"] * scale),
+        round(top + y * viewport["height"] * scale),
+    )
+
+
+def calibration_points(
+    method: str,
+    width: int,
+    height: int,
+) -> list[tuple[float, float]]:
+    if method == "5p":
+        order = [(1, 1), (0, 0), (2, 0), (0, 2), (2, 2)]
+        pixels = compute_grid_points(order, width, height)
+    elif method == "9p":
+        order = [
+            (1, 1),
+            (0, 0),
+            (2, 0),
+            (0, 2),
+            (2, 2),
+            (1, 0),
+            (0, 1),
+            (2, 1),
+            (1, 2),
+        ]
+        pixels = compute_grid_points(order, width, height)
+    elif method == "dense":
+        pixels = compute_grid_points_from_shape(
+            5, 5, width, height, margin_ratio=0.10, order="serpentine"
+        )
+    elif method == "lissajous":
+        amplitude_x, amplitude_y = width * 0.4, height * 0.4
+        frames, fps = 300, 60
+        speeds = [0.3 + 0.7 * math.sin(math.pi * index / (frames - 1)) for index in range(frames)]
+        end = sum(speed / fps for speed in speeds)
+        accumulated = 0.0
+        pixels = []
+        for speed in speeds:
+            accumulated += speed / fps
+            angle = accumulated / max(end, 1e-6) * 2 * math.pi
+            pixels.append((
+                width * 0.5 + amplitude_x * math.sin(3 * angle),
+                height * 0.5 + amplitude_y * math.sin(2 * angle),
+            ))
+    else:
+        raise ValueError(f"Unknown calibration method: {method}")
+    return [(x / width, y / height) for x, y in pixels]
+
+
 def probe_camera_frame(camera_index: int) -> None:
     camera = open_camera(camera_index)
     try:
@@ -114,13 +248,19 @@ class TrackerWorker:
         self.commands: queue.Queue[dict[str, Any]] = queue.Queue()
         self.events: queue.Queue[dict[str, Any]] = queue.Queue()
         self.stop_requested = threading.Event()
+        self.calibration_cancelled = threading.Event()
         self.thread = threading.Thread(target=self._run, name="eyecan-tracker", daemon=True)
 
     def start(self) -> None:
         self.thread.start()
 
     def submit(self, command: dict[str, Any]) -> None:
-        self.commands.put(command)
+        if command["type"] == "cancel_calibration":
+            self.calibration_cancelled.set()
+        else:
+            if command["type"] == "calibrate":
+                self.calibration_cancelled.clear()
+            self.commands.put(command)
 
     def stop(self) -> None:
         self.stop_requested.set()
@@ -145,27 +285,151 @@ class TrackerWorker:
         self,
         estimator: GazeEstimator,
         method: str,
-        camera_index: int,
-        was_calibrated: bool,
-    ) -> bool:
-        trained = False
-        original_train = estimator.train
+        camera: Any,
+        viewport: dict[str, float],
+    ) -> tuple[bool, bool]:
+        was_calibrated = self._is_calibrated(estimator)
+        width = max(1, round(viewport["width"] * viewport["dpr"]))
+        height = max(1, round(viewport["height"] * viewport["dpr"]))
+        points = calibration_points(method, width, height)
+        features: list[Any] = []
+        targets: list[tuple[int, int]] = []
 
-        def record_training(features: Any, targets: Any, variable_scaling: Any = None) -> None:
-            nonlocal trained
-            original_train(features, targets, variable_scaling)
-            trained = True
-
-        estimator.train = record_training
         self._status(
             "calibrating",
-            "Calibration opens a fullscreen EyeTrax window. Look at each point; press Esc to cancel.",
+            "Calibration is running inside the EyeCan app. Follow the moving target.",
             calibration=method,
         )
-        try:
-            CALIBRATIONS[method](estimator, camera_index=camera_index)
-        finally:
-            estimator.train = original_train
+        self._emit(
+            "calibration",
+            phase="face_wait",
+            x=0.5,
+            y=0.5,
+            progress=0,
+            index=0,
+            total=len(points),
+        )
+
+        ready_since: float | None = None
+        last_ready_progress = -1
+        last_face_phase = "face_wait"
+        while not self.stop_requested.is_set() and not self.calibration_cancelled.is_set():
+            ok, frame = camera.read()
+            if not ok:
+                raise RuntimeError("The webcam stopped returning frames during calibration.")
+            face_features, blink = estimator.extract_features(frame)
+            if face_features is not None and not blink:
+                if ready_since is None:
+                    ready_since = time.monotonic()
+                progress = min(1.0, (time.monotonic() - ready_since) / 2.0)
+                bucket = int(progress * 10)
+                if bucket != last_ready_progress:
+                    last_ready_progress = bucket
+                    last_face_phase = "face_countdown"
+                    self._emit(
+                        "calibration",
+                        phase="face_countdown",
+                        x=0.5,
+                        y=0.5,
+                        progress=progress,
+                        index=0,
+                        total=len(points),
+                    )
+                if progress >= 1:
+                    break
+            else:
+                ready_since = None
+                last_ready_progress = -1
+                if last_face_phase != "face_wait":
+                    last_face_phase = "face_wait"
+                    self._emit(
+                        "calibration",
+                        phase="face_wait",
+                        x=0.5,
+                        y=0.5,
+                        progress=0,
+                        index=0,
+                        total=len(points),
+                    )
+
+        if self.calibration_cancelled.is_set() or self.stop_requested.is_set():
+            self._status(
+                "calibration_cancelled",
+                "Calibration was cancelled; the previous model was kept.",
+                calibrated=was_calibrated,
+            )
+            return was_calibrated, True
+
+        if method == "lissajous":
+            count = len(points)
+            for index, (nx, ny) in enumerate(points):
+                if self.calibration_cancelled.is_set():
+                    break
+                ok, frame = camera.read()
+                if not ok:
+                    raise RuntimeError("The webcam stopped returning frames during calibration.")
+                sample, blink = estimator.extract_features(frame)
+                if sample is not None and not blink:
+                    features.append(sample)
+                    targets.append(viewport_point_to_screen(nx, ny, viewport))
+                if index % 3 == 0 or index == count - 1:
+                    self._emit(
+                        "calibration",
+                        phase="lissajous",
+                        x=nx,
+                        y=ny,
+                        progress=(index + 1) / count,
+                        index=index + 1,
+                        total=count,
+                    )
+        else:
+            pulse_duration, capture_duration = (0.9, 0.9) if method == "dense" else (1.0, 1.0)
+            for index, (nx, ny) in enumerate(points):
+                if self.calibration_cancelled.is_set():
+                    break
+                target = viewport_point_to_screen(nx, ny, viewport)
+                for phase, duration in (("pulse", pulse_duration), ("capture", capture_duration)):
+                    started = time.monotonic()
+                    next_update = started
+                    while time.monotonic() - started < duration:
+                        if self.calibration_cancelled.is_set():
+                            break
+                        ok, frame = camera.read()
+                        if not ok:
+                            raise RuntimeError("The webcam stopped returning frames during calibration.")
+                        if phase == "capture":
+                            sample, blink = estimator.extract_features(frame)
+                            if sample is not None and not blink:
+                                features.append(sample)
+                                targets.append(target)
+                        now = time.monotonic()
+                        if now >= next_update:
+                            self._emit(
+                                "calibration",
+                                phase=phase,
+                                x=nx,
+                                y=ny,
+                                progress=min(1.0, (now - started) / duration),
+                                index=index + 1,
+                                total=len(points),
+                            )
+                            next_update = now + 0.1
+                    if self.calibration_cancelled.is_set():
+                        break
+                if self.calibration_cancelled.is_set():
+                    break
+
+        if self.calibration_cancelled.is_set():
+            self._status(
+                "calibration_cancelled",
+                "Calibration was cancelled; the previous model was kept.",
+                calibrated=was_calibrated,
+            )
+            return was_calibrated, True
+
+        trained = bool(features)
+        if trained:
+            estimator.train(np.asarray(features), np.asarray(targets))
 
         calibrated = self._is_calibrated(estimator)
         if trained and calibrated:
@@ -189,7 +453,7 @@ class TrackerWorker:
                 "No calibration samples were saved. Try again when ready.",
                 calibrated=False,
             )
-        return calibrated
+        return calibrated, False
 
     def _run(self) -> None:
         estimator: GazeEstimator | None = None
@@ -267,19 +531,19 @@ class TrackerWorker:
                                 calibrated=calibrated,
                             )
                             continue
-                        if camera is not None:
-                            camera.release()
-                            camera = None
                         running = False
                         camera_ready = False
                         try:
-                            probe_camera_frame(camera_index)
-                            calibrated = self._run_calibration(
-                                estimator, command["method"], camera_index, calibrated
+                            if camera is None:
+                                probe_camera_frame(camera_index)
+                                camera = open_camera(camera_index)
+                            calibrated, _ = self._run_calibration(
+                                estimator, command["method"], camera, viewport
                             )
                             if not self.stop_requested.is_set():
-                                camera = open_camera(camera_index)
                                 running = True
+                                camera_ready = True
+                                was_tracking = False
                                 self._status(
                                     "tracking_ready" if calibrated else "calibration_required",
                                     "Calibration result is ready."
@@ -290,6 +554,9 @@ class TrackerWorker:
                         except Exception as error:
                             running = False
                             camera_ready = False
+                            if camera is not None:
+                                camera.release()
+                                camera = None
                             self._status(
                                 "error",
                                 f"EyeTrax calibration failed: {error}",
@@ -411,9 +678,43 @@ async def _serve_client(websocket: ServerConnection) -> None:
                     worker.submit({"type": "start", "camera": camera_index})
                 elif command_type == "calibrate":
                     method = command.get("method")
-                    if method not in CALIBRATIONS:
-                        raise ValueError(f"method must be one of {', '.join(CALIBRATIONS)}")
+                    if not isinstance(method, str) or method not in CALIBRATION_METHODS:
+                        raise ValueError(
+                            f"method must be one of {', '.join(sorted(CALIBRATION_METHODS))}"
+                        )
                     worker.submit({"type": "calibrate", "method": method})
+                elif command_type == "cancel_calibration":
+                    worker.submit({"type": "cancel_calibration"})
+                elif command_type == "notify":
+                    message = command.get("message")
+                    priority = command.get("priority", "default")
+                    if not isinstance(message, str) or not message.strip() or len(message) > 500:
+                        raise ValueError("message must contain 1 to 500 characters")
+                    if not isinstance(priority, str) or priority not in {"default", "urgent"}:
+                        raise ValueError("priority must be default or urgent")
+                    try:
+                        await asyncio.to_thread(publish_ntfy, message.strip(), priority)
+                    except NtfyConfigurationError as error:
+                        worker._emit(
+                            "notification_result",
+                            success=False,
+                            configured=False,
+                            message=str(error),
+                        )
+                    except NtfyPublishError as error:
+                        worker._emit(
+                            "notification_result",
+                            success=False,
+                            configured=True,
+                            message=str(error),
+                        )
+                    else:
+                        worker._emit(
+                            "notification_result",
+                            success=True,
+                            configured=True,
+                            message="Notification sent to caregivers.",
+                        )
                 elif command_type == "stop":
                     worker.submit({"type": "stop"})
                 else:
@@ -436,6 +737,7 @@ async def _serve_client(websocket: ServerConnection) -> None:
 
 
 async def main() -> None:
+    load_ntfy_env()
     print(f"EyeCan EyeTrax WebSocket listening on ws://{HOST}:{PORT}")
     print("Webcam frames and gaze processing remain local; no frames are uploaded.")
     async with serve(

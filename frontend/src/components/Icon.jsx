@@ -3,7 +3,7 @@ const paths = {
   food: '<path d="M4 3v7a3 3 0 0 0 6 0V3M7 3v19M20 3c-4 3-5 7-5 11h5M20 3v19"/>',
   water: '<path d="M5 3h14l-2 18H7L5 3ZM6 10c4-3 8 3 12 0"/>',
   bed: '<path d="M3 18V5M3 14h18v7M3 18h18M7 14V9h5v5M12 10h6a3 3 0 0 1 3 3v1"/>',
-  bath: '<path d="M5 3h6v9H5zM5 12h14a7 7 0 0 1-7 7h-1l-1 3H5l2-5M7 6h2"/>',
+  toilet: '<path d="M5 3h8v8H5zM4 11h16v2a6 6 0 0 1-6 6h-1v2H8v-2h2l-2-2a6 6 0 0 1-4-6v-1ZM7 6h4"/>',
   bell: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/>',
   eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
   eyeOff: '<path d="M3 3l18 18M2 12s3-5 7-7M13 5c5 0 9 7 9 7s-1 2-4 4M6 8c-2 2-4 4-4 4s4 7 10 7c1 0 3-.5 4-1"/>',

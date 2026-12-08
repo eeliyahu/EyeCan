@@ -2,7 +2,7 @@ const tiles = [
   ['tile:food', 'אני רעב', 'אני רעבה', 'food', 'food'],
   ['tile:water', 'אני צמא', 'אני צמאה', 'water', 'water'],
   ['tile:bed', 'אני צריך לנוח', 'אני צריכה לנוח', 'bed', 'bed'],
-  ['tile:bath', 'אני צריך לשירותים', 'אני צריכה לשירותים', 'bath', 'bath'],
+  ['tile:bath', 'אני צריך להתפנות', 'אני צריכה להתפנות', 'toilet', 'bath'],
   ['tile:chat', 'אני רוצה לדבר', 'אני רוצה לדבר', 'chat', 'chat'],
   ['tile:bell', 'אני צריך עזרה דחופה', 'אני צריכה עזרה דחופה', 'bell', 'bell'],
 ];
@@ -10,9 +10,12 @@ const tiles = [
 export function HomeScreen({ hidden, gender, renderButton }) {
   return (
     <section id="home" hidden={hidden}>
-      <h2 id="homeTitle">
-        {gender === 'f' ? 'מה אני צריכה עכשיו?' : 'מה אני צריך עכשיו?'}
-      </h2>
+      <h1 id="homeGreeting">
+        <span>{gender === 'f' ? 'ברוכה הבאה' : 'ברוך הבא'}</span>
+        <span id="homeTitle">
+          {gender === 'f' ? 'מה אני צריכה עכשיו?' : 'מה אני צריך עכשיו?'}
+        </span>
+      </h1>
       <div className="tiles" id="tiles">
         {tiles.map(([id, masculine, feminine, icon, className]) =>
           renderButton({
@@ -123,8 +126,8 @@ export function KeyboardScreen({
 export function HelpScreen({ hidden, renderButton, onConfirm, onCancel }) {
   return (
     <section id="help" hidden={hidden}>
-      <h2>האם להזעיק עזרה?</h2>
-      <p className="notice">הדגמה בלבד — לא נשלחת קריאת חירום אמיתית.</p>
+      <h2>לשלוח בקשת עזרה למטפלים?</h2>
+      <p className="notice">בקשת העזרה תישלח למטפלים אם ntfy הוגדר. שירותי חירום לא מוזעקים.</p>
       <div className="actions" id="helpActions">
         {renderButton({
           id: 'help:confirm',
@@ -145,6 +148,7 @@ export function HelpScreen({ hidden, renderButton, onConfirm, onCancel }) {
 
 export function SettingsScreen({
   hidden,
+  fullscreen,
   delay,
   keyboardDelay,
   gender,
@@ -154,12 +158,15 @@ export function SettingsScreen({
   backendConnected,
   cameraReady,
   calibrationBusy,
+  indicatorEnabled,
   renderButton,
   onDelay,
   onKeyboardDelay,
   onGender,
   onContact,
   onInputMode,
+  onIndicatorToggle,
+  onToggleFullscreen,
   onCalibrate,
   onBack,
 }) {
@@ -187,7 +194,7 @@ export function SettingsScreen({
       <div className="settings-grid">
         <div className="setting" id="calibrationSetting">
           <h3>כיול מעקב מבט</h3>
-          <p>בחרו שיטה כדי להתחבר ולבדוק את המצלמה. המשתמש מביט בנקודות; אין צורך בלחיצה בזמן הכיול.</p>
+          <p className="calibration-description">בחרו שיטה כדי להתחבר ולבדוק את המצלמה. המשתמש מביט בנקודות; אין צורך בלחיצה בזמן הכיול.</p>
           <div className="actions" id="calibrationActions">
             {[
               ['5p', '5 נקודות'],
@@ -255,9 +262,24 @@ export function SettingsScreen({
               onActivate: () => onInputMode('gaze'),
             })}
           </div>
+          <div className="actions" id="gazeIndicatorActions">
+            {renderButton({
+              id: 'gaze-indicator-toggle',
+              label: indicatorEnabled ? 'כיבוי הנקודה הירוקה' : 'הצגת הנקודה הירוקה',
+              pressed: indicatorEnabled,
+              onActivate: onIndicatorToggle,
+            })}
+          </div>
         </div>
       </div>
       <div className="actions" id="settingsBack">
+        {renderButton({
+          id: 'fullscreen',
+          label: fullscreen ? 'יציאה ממסך מלא' : 'הפעלת מסך מלא',
+          control: true,
+          pressed: fullscreen,
+          onActivate: onToggleFullscreen,
+        })}
         {renderButton({ id: 'settings:back', label: 'חזרה', onActivate: onBack })}
       </div>
     </section>
