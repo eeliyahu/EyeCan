@@ -22,16 +22,12 @@ export function HomeScreen({ gender, renderButton }) {
   );
 }
 
-const keyboardGroups = {
-  he: ['אבגדה', 'וזחטי', 'כלמנס', 'עפצקר', 'שת.?'],
-  en: ['ABCDE', 'FGHIJ', 'KLMNO', 'PQRST', 'UVWXYZ'],
-};
+const keyboardGroups = ['אבגדה', 'וזחטי', 'כלמנס', 'עפצקר', 'שת.?', 'ךםןףץ'];
 
 export function KeyboardScreen({
-  message, language, group, renderButton, onGroup, onType, onDelete, onClear, onLanguage,
-  onBack, onSpeak,
+  message, group, renderButton, onGroup, onType, onDelete, onClear, onBack, onSpeak,
 }) {
-  const letters = group === null ? null : Array.from(keyboardGroups[language][group]);
+  const letters = group === null ? null : Array.from(keyboardGroups[group]);
   return (
     <div className="screen keyboard">
       <div className="topbar">
@@ -43,7 +39,7 @@ export function KeyboardScreen({
           aria-label="ההודעה שנכתבה"
           aria-readonly="true"
           aria-live="polite"
-          dir={language === 'he' ? 'rtl' : 'ltr'}
+          dir="rtl"
         >
           {message}<span className="caret" aria-hidden="true" />
         </div>
@@ -51,21 +47,15 @@ export function KeyboardScreen({
           id: 'keyboard:speak', label: 'שליחה', icon: 'send', className: 'primary', onActivate: onSpeak,
         })}
       </div>
-      <div className="tiles keys" dir={language === 'he' ? 'rtl' : 'ltr'}>
+      <div className="tiles keys" dir="rtl">
         {letters === null ? (
-          <>
-            {keyboardGroups[language].map((value, index) => renderButton({
-              id: `group:${index}`,
-              label: Array.from(value).join(' '),
-              className: 'tile key group',
-              fast: true,
-              onActivate: () => onGroup(index),
-            }))}
-            {renderButton({
-              id: 'key:space', label: 'רווח', icon: 'space', className: 'tile key', fast: true,
-              onActivate: () => onType(' '),
-            })}
-          </>
+          keyboardGroups.map((value, index) => renderButton({
+            id: `group:${index}`,
+            label: Array.from(value).join(' '),
+            className: 'tile key group',
+            fast: true,
+            onActivate: () => onGroup(index),
+          }))
         ) : (
           <>
             {letters.map((letter) => renderButton({
@@ -84,9 +74,11 @@ export function KeyboardScreen({
       </div>
       <div className="bar">
         {renderButton({ id: 'key:delete', label: 'מחיקת אות', icon: 'backspace', fast: true, onActivate: onDelete })}
-        {renderButton({ id: 'keyboard:clear', label: 'ניקוי הכל', icon: 'close', onActivate: onClear })}
         {renderButton({
-          id: 'key:language', label: language === 'he' ? 'English' : 'עברית', onActivate: onLanguage,
+          id: 'key:space', label: 'רווח', icon: 'space', fast: true, onActivate: () => onType(' '),
+        })}
+        {renderButton({
+          id: 'keyboard:clear', label: 'ניקוי הכל', icon: 'close', extraDelay: 0.5, onActivate: onClear,
         })}
       </div>
     </div>
@@ -179,8 +171,11 @@ export function SettingsScreen({
           </div>
           <div className="row">
             {renderButton({
-              id: 'dot', label: prefs.gazeIndicator ? 'נקודת מבט: מוצגת' : 'נקודת מבט: מוסתרת',
-              pressed: prefs.gazeIndicator, onActivate: () => onPref({ gazeIndicator: !prefs.gazeIndicator }),
+              id: 'fullscreen',
+              label: fullscreen ? 'יציאה ממסך מלא' : 'כניסה למסך מלא',
+              icon: fullscreen ? 'minimize' : 'maximize',
+              control: true,
+              onActivate: onToggleFullscreen,
             })}
           </div>
         </section>
@@ -192,11 +187,8 @@ export function SettingsScreen({
           </div>
           <div className="row">
             {renderButton({
-              id: 'fullscreen',
-              label: fullscreen ? 'יציאה ממסך מלא' : 'כניסה למסך מלא',
-              icon: fullscreen ? 'minimize' : 'maximize',
-              control: true,
-              onActivate: onToggleFullscreen,
+              id: 'dot', label: prefs.gazeIndicator ? 'נקודת מבט: מוצגת' : 'נקודת מבט: מוסתרת',
+              pressed: prefs.gazeIndicator, onActivate: () => onPref({ gazeIndicator: !prefs.gazeIndicator }),
             })}
           </div>
         </section>

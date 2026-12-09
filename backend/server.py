@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import queue
 import re
+import ssl
 import sys
 import threading
 import time
@@ -59,6 +60,8 @@ ALLOWED_ORIGINS = [
     "http://localhost:5173",
     "http://127.0.0.1:4173",
     "http://localhost:4173",
+    # The EyeCan Chrome extension (chrome-extension/); its ID is fixed by the manifest's key.
+    "chrome-extension://jhcjlgbmapdnfeiepacjlnaeeijjeifa",
 ]
 CALIBRATION_METHODS = {"5p", "9p", "13p", "dense", "lissajous"}
 
@@ -97,10 +100,23 @@ NTFY_TAGS = {
 }
 
 
+def _tls_context() -> ssl.SSLContext:
+    # The Windows certificate store can hold an expired root that makes HTTPS to
+    # ntfy.sh fail; prefer certifi's current CA bundle when it is installed.
+    try:
+        import certifi
+    except ImportError:
+        return ssl.create_default_context()
+    return ssl.create_default_context(cafile=certifi.where())
+
+
+NTFY_TLS = _tls_context()
+
+
 def ntfy_has_message(url: str, token: str, message: str, since: int) -> bool:
     headers = {"Authorization": f"Bearer {token}"} if token else {}
     try:
-        with urlopen(Request(f"{url}/json?poll=1&since={since}", headers=headers), timeout=5) as response:
+        with urlopen(Request(f"{url}/json?poll=1&since={since}", headers=headers), timeout=5, context=NTFY_TLS) as response:
             lines = response.read().decode("utf-8").splitlines()
         return any(json.loads(line).get("message") == message for line in lines if line)
     except Exception:
@@ -150,7 +166,7 @@ def publish_ntfy(message: str, priority: str = "default", tag: str | None = None
     started = int(time.time()) - 2
     for attempt in (1, 2):
         try:
-            with urlopen(request, timeout=8) as response:
+            with urlopen(request, timeout=8, context=NTFY_TLS) as response:
                 if not 200 <= response.status < 300:
                     raise NtfyPublishError("ntfy rejected the notification.")
             return

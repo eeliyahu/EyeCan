@@ -5,8 +5,10 @@ import tempfile
 from unittest.mock import MagicMock, Mock, patch
 
 from backend.server import (
+    ALLOWED_ORIGINS,
     calibration_points,
     load_ntfy_env,
+    NTFY_TLS,
     map_screen_to_viewport,
     probe_camera_frame,
     publish_ntfy,
@@ -16,6 +18,21 @@ from backend.server import (
     viewport_point_to_screen,
     TrackerWorker,
 )
+
+
+class ChromeExtensionOriginTests(unittest.TestCase):
+    def test_server_accepts_the_extension_id_derived_from_its_manifest_key(self):
+        import base64
+        import hashlib
+        import json
+
+        manifest_path = Path(__file__).resolve().parents[1] / "chrome-extension" / "manifest.json"
+        key = json.loads(manifest_path.read_text(encoding="utf-8"))["key"]
+        digest = hashlib.sha256(base64.b64decode(key)).hexdigest()[:32]
+        extension_id = "".join(chr(ord("a") + int(c, 16)) for c in digest)
+        self.assertIn(f"chrome-extension://{extension_id}", ALLOWED_ORIGINS)
+        self.assertEqual(
+            sum(origin.startswith("chrome-extension://") for origin in ALLOWED_ORIGINS), 1)
 
 
 class NtfyEnvFileTests(unittest.TestCase):
@@ -65,7 +82,7 @@ class NtfyPublishingTests(unittest.TestCase):
         self.assertEqual(request.get_header("Authorization"), "Bearer test-token")
         self.assertEqual(request.get_header("Priority"), "5")
         self.assertEqual(request.get_header("Tags"), "rotating_light")
-        urlopen_mock.assert_called_once_with(request, timeout=8)
+        urlopen_mock.assert_called_once_with(request, timeout=8, context=NTFY_TLS)
 
     def test_missing_topic_fails_as_unconfigured(self):
         with patch.dict(os.environ, {}, clear=True):

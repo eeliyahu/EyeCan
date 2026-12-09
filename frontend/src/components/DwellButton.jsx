@@ -6,6 +6,7 @@ export function DwellButton({
   className = '',
   icon,
   fast = false,
+  extraDelay,
   control = false,
   tracking,
   chosen,
@@ -28,6 +29,7 @@ export function DwellButton({
       className={classes}
       data-dwell-id={id}
       data-fast={fast ? 'true' : undefined}
+      data-extra-delay={extraDelay}
       data-control={control ? 'true' : undefined}
       aria-label={ariaLabel}
       aria-pressed={pressed}

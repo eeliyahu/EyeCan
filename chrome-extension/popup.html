@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <title>EyeCan</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <img src="icons/icon48.png" alt="" width="32" height="32">
+    <div>
+      <h1>EyeCan בדפדפן</h1>
+      <p class="sub">גלישה בכל אתר בעזרת העיניים</p>
+    </div>
+  </header>
+
+  <button id="toggle" class="toggle" type="button" aria-pressed="false">הפעלת שליטה בעיניים</button>
+  <p id="status" class="status off" role="status">כבוי</p>
+  <button id="reconnect" class="link" type="button" hidden>התחברות מחדש</button>
+
+  <section>
+    <label for="dwell">זמן הבטה לבחירה: <output id="dwellValue">1.2</output> שניות</label>
+    <input id="dwell" type="range" min="0.6" max="3" step="0.1" value="1.2">
+    <label for="keyDwell" style="display:block;margin-top:12px">זמן הבחירה במקלדת: <output id="keyValue">0.5</output> שניות</label>
+    <input id="keyDwell" type="range" min="0.3" max="3" step="0.1" value="0.5">
+    <label class="check"><input id="showDot" type="checkbox" checked> הצגת נקודת המבט</label>
+  </section>
+
+  <section class="help">
+    <p>כיול נשמר לכל מצלמה. אם מופיע "נדרש כיול", כיילו פעם אחת באפליקציה ואז סגרו אותה.</p>
+    <button id="openApp" class="secondary" type="button">פתיחת אפליקציית EyeCan לכיול</button>
+    <p class="note">קיצור מקלדת: Alt+Shift+E. התמונה מהמצלמה מעובדת במחשב הזה בלבד.</p>
+  </section>
+
+  <script src="status.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

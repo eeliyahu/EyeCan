@@ -32,6 +32,16 @@ Copy-Item backend\.env.example backend\.env   # then set NTFY_TOPIC (leave NTFY_
 
 Webcam frames are processed locally by EyeTrax and are never sent to a remote service. If EyeTrax's FaceLandmarker task is not already cached, EyeTrax may download that model file once; image frames and gaze data remain local.
 
+## Chrome extension (proof of concept)
+
+`chrome-extension\` lets the same local tracker operate any website in Chrome (or Edge): look at a link, button or field for the dwell time to click or focus it. A gaze bar on the right adds scroll up/down, back and pause. It uses the calibration already saved for the camera, so calibrate once in the EyeCan app first.
+
+1. Start the tracking server (`start-eyecan.bat`, or `.\eyetrax\.venv\Scripts\python.exe backend\server.py`).
+2. In Chrome open `chrome://extensions`, turn on Developer mode, choose **Load unpacked** and pick the `chrome-extension` folder.
+3. Click the EyeCan icon and turn eye control on (or press Alt+Shift+E).
+
+The server serves one client at a time: turning the extension on takes the tracker from an open EyeCan app window, and opening the app takes it back (use "Reconnect" in the popup afterwards). The server accepts only this extension: its ID (`jhcjlgbmapdnfeiepacjlnaeeijjeifa`) is fixed by the `key` in its manifest, and `test_server.py` checks it is the one allowed. Chrome's own pages (`chrome://`, the Web Store) cannot be controlled by any extension. Looking at a text field opens a full-screen on-screen keyboard that works like the one in the app: choose a group of letters, then the letter (Hebrew with final letters, English and digits through the language button), plus space, delete, clear, close and send (Enter, which submits a search box). The gaze bar also has a Google button (home page) and a keyboard button that reopens the keyboard for the focused field. Its dwell time is a separate setting in the popup.
+
 ## Before a session
 
 Mount the camera centred on top of the screen, put the light in front of the face (not behind), sit about 50-70 cm away, and calibrate in the position you will use.

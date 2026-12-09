@@ -80,7 +80,6 @@ export default function App() {
   const [ntfy, setNtfy] = useState({ topic: '' });
   const [toast, setToast] = useState(null);
   const [message, setMessage] = useState('');
-  const [language, setLanguage] = useState('he');
   const [group, setGroup] = useState(null);
   const [phoneDraft, setPhoneDraft] = useState('');
   const [phoneError, setPhoneError] = useState('');
@@ -142,9 +141,8 @@ export default function App() {
       },
       isAllowed: ({ element }) => element.isConnected && !element.disabled
         && (!live.current.paused || element.dataset.control === 'true'),
-      getDuration: ({ element }) => 1000 * (element.dataset.fast === 'true'
-        ? live.current.prefs.keyboardDelay
-        : live.current.prefs.delay),
+      getDuration: ({ element }) => 1000 * (Number(element.dataset.extraDelay || 0)
+        + (element.dataset.fast === 'true' ? live.current.prefs.keyboardDelay : live.current.prefs.delay)),
       onProgress: setDwellProgress,
       onActivate: (id) => activate(id, true),
     });
@@ -390,22 +388,12 @@ export default function App() {
     };
   }, []);
 
-  // Mouse (or head mouse) users get the same dwell behaviour as gaze users.
+  // Dwell selection belongs to gaze only; in mouse mode a click selects.
   useEffect(() => {
-    if (inputMode !== 'mouse' || calibration) return undefined;
+    if (inputMode !== 'mouse') return;
+    engine.cancel();
     hideCursor();
-    const move = (event) => {
-      if (event.pointerType === 'mouse') engine.update(event.clientX, event.clientY);
-    };
-    const leave = () => engine.cancel();
-    window.addEventListener('pointermove', move);
-    document.documentElement.addEventListener('pointerleave', leave);
-    return () => {
-      window.removeEventListener('pointermove', move);
-      document.documentElement.removeEventListener('pointerleave', leave);
-      engine.cancel();
-    };
-  }, [inputMode, calibration, engine]);
+  }, [inputMode, engine]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = prefs.theme;
@@ -476,8 +464,10 @@ export default function App() {
             <h1>{prefs.gender === 'f' ? 'מה את צריכה עכשיו?' : 'מה אתה צריך עכשיו?'}</h1>
             <p>
               {paused
-                ? 'הבחירה מושהית. הביטו בכפתור ״המשך״ כדי לחזור.'
-                : `הביטו בכפתור ${prefs.delay.toFixed(1)} שניות כדי לבחור`}
+                ? `הבחירה מושהית. ${inputMode === 'mouse' ? 'לחצו על כפתור' : 'הביטו בכפתור'} ״המשך״ כדי לחזור.`
+                : inputMode === 'mouse'
+                  ? 'לחצו על כפתור כדי לבחור'
+                  : `הביטו בכפתור ${prefs.delay.toFixed(1)} שניות כדי לבחור`}
             </p>
           </div>
           {renderButton({
@@ -495,14 +485,12 @@ export default function App() {
         {screen === 'keyboard' && (
           <KeyboardScreen
             message={message}
-            language={language}
             group={group}
             renderButton={renderButton}
             onGroup={(value) => { engine.cancel(); setGroup(value); }}
             onType={typeText}
             onDelete={() => setMessage((current) => Array.from(current).slice(0, -1).join(''))}
             onClear={() => setMessage('')}
-            onLanguage={() => { setGroup(null); setLanguage((current) => current === 'he' ? 'en' : 'he'); }}
             onBack={() => showScreen('home')}
             onSpeak={() => {
               const text = finalizeHebrew(message.trim());
